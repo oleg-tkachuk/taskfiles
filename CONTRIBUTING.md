@@ -125,6 +125,15 @@ includes every module side by side, and a `zizmor` audit of the workflows
 themselves. All three are required checks, and the branch merges with rebase
 once they pass, so the individual commits land on `main` as you wrote them.
 
+Turn on auto-merge to queue a PR. Protection requires a branch to be up to
+date with `main`, and GitHub's own merge queue is not available to a
+repository owned by a personal account, so
+[`pr-queue.yml`](.github/workflows/pr-queue.yml) stands in for it: after each
+merge it rebases the next queued PR that is behind `main`, oldest auto-merge
+first, and auto-merge lands it once its checks pass. A PR whose checks are red
+is passed over until it is fixed; one that conflicts with `main` is passed
+over until it is rebased by hand.
+
 Fill in **Consumer impact** in the description: what someone moving their
 `?ref=` to this has to know or do, or "None". It is copied into the release
 notes as written — see
