@@ -67,6 +67,11 @@ fails when any disagree; `pin:update` rewrites them all, then **reads them back*
 - a pattern that matches nothing rewrites nothing and exits 0, and saying
 "pinned everywhere" on the strength of that is how this was wrong once already.
 
+Pins of one major that disagree — one bumped, another missed — are no reason
+for `pin:update` to stop: it says so and moves every one of them to the target.
+Pins in different majors it refuses, since there is no current major to stay
+inside; reconcile those by hand.
+
 The pin files are rewritten **after** the apps, so a failed `corepack use`
 leaves everything on the old version rather than the image build ahead of the
 lockfile.

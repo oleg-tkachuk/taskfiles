@@ -62,11 +62,31 @@ if [ "$(cat "$CONSUMER/Dockerfile")" = "RUN npm install -g pnpm@12.8.0
 ENV PNPM_VERSION=12.8.0" ]; then pass "pin:update: both forms of the pin are rewritten in the pin file"; else fail "pin:update: the pin file is not at 12.8.0: $(cat "$CONSUMER/Dockerfile")"; fi
 expect_call "corepack use pnpm@12.8.0" "pin:update: each app is moved through corepack"
 
+# Pins of one major that disagree: one bumped, another missed. Every pin
+# moves to the newest release of that major.
 printf 'RUN npm install -g pnpm@12.6.0\n' > "$CONSUMER/Dockerfile"
 reset_calls
 FAKE_LATEST=12.9.0 run_task pnpm:pin:update
-expect_status fail "pin:update: pins that disagree are not moved"
-expect_output "the pins disagree: 12.8.0 12.8.0 12.6.0" "pin:update: lists the pins that disagree"
-refute_call "corepack use" "pin:update: nothing is bumped while the pins disagree"
+expect_status ok "pin:update: pins of one major that disagree are reconciled"
+expect_output "the pins disagree: 12.8.0 12.8.0 12.6.0 — every one moves" "pin:update: says the pins disagreed"
+expect_output "12.8.0 12.6.0 → 12.9.0" "pin:update: names every version it moves from"
+expect_call "corepack use pnpm@12.9.0" "pin:update: the apps move to the target"
+if [ "$(cat "$CONSUMER/Dockerfile")" = "RUN npm install -g pnpm@12.9.0" ]; then pass "pin:update: the lagging pin file moves to the target"; else fail "pin:update: the pin file is not at 12.9.0: $(cat "$CONSUMER/Dockerfile")"; fi
+
+# The target is the newest pin itself: only the lagging one changes.
+printf 'RUN npm install -g pnpm@12.6.0\n' > "$CONSUMER/Dockerfile"
+reset_calls
+FAKE_LATEST=12.9.0 run_task pnpm:pin:update
+expect_status ok "pin:update: pins behind the newest one catch up to it"
+expect_output "12.9.0 12.6.0 → 12.9.0" "pin:update: a disagreement at the target is still a move"
+if [ "$(cat "$CONSUMER/Dockerfile")" = "RUN npm install -g pnpm@12.9.0" ]; then pass "pin:update: the lagging pin catches up"; else fail "pin:update: the pin file is not at 12.9.0: $(cat "$CONSUMER/Dockerfile")"; fi
+refute_output "already pinned" "pin:update: pins that disagreed are not reported as already pinned"
+
+printf 'RUN npm install -g pnpm@11.9.0\n' > "$CONSUMER/Dockerfile"
+reset_calls
+FAKE_LATEST=12.10.0 run_task pnpm:pin:update
+expect_status fail "pin:update: pins in different majors are not moved"
+expect_output "the pins disagree across majors: 12.9.0 12.9.0 11.9.0" "pin:update: lists the pins across majors"
+refute_call "corepack use" "pin:update: nothing is bumped across majors"
 
 finish
