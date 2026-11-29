@@ -184,12 +184,12 @@ jobs:
       # renovate: datasource=docker depName=hashicorp/nomad
       NOMAD_VERSION: 2.1.1
       # renovate: datasource=docker depName=hashicorp/packer
-      PACKER_VERSION: 1.16.2
+      PACKER_VERSION: 1.16.3
       # The cluster the k8s contract runs against, and the kubectl it uses.
       # renovate: datasource=github-releases depName=kubernetes-sigs/kind
       KIND_VERSION: v0.33.0
       # renovate: datasource=github-releases depName=kubernetes/kubernetes
-      KUBECTL_VERSION: v1.37.2
+      KUBECTL_VERSION: v1.37.3
       # kind names the context kind-<cluster>.
       CONTRACTS_KUBE_CONTEXT: kind-contracts
     steps:
