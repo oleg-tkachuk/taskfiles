@@ -91,6 +91,13 @@ export function queueOf(pulls: readonly QueuedPull[]): QueuedPull[] {
   return queue.sort((a, b) => a.autoMergeEnabledAt.localeCompare(b.autoMergeEnabledAt) || a.number - b.number);
 }
 
+// RebaseForbidden is GitHub refusing the rebase token itself, not this one
+// rebase: every rebase would be refused alike, so it fails the run rather
+// than pass each pull request over.
+export class RebaseForbidden extends Error {
+  override name = "RebaseForbidden";
+}
+
 // Queue is what advance needs: reads with one token, the rebase with another,
 // whose push starts the pull request's checks.
 export interface Queue {
@@ -101,7 +108,8 @@ export interface Queue {
 
 // tryRebase rebases pull onto BASE_BRANCH and reports whether it did. A
 // rebase GitHub refuses — a conflict, or a head that moved since it was
-// read — is a warning, and the queue moves on.
+// read — is a warning, and the queue moves on. A token that may not rebase
+// at all fails the run.
 async function tryRebase(queue: Queue, pull: QueuedPull): Promise<boolean> {
   if (queue.dryRun) {
     info(`#${pull.number}: would rebase onto ${BASE_BRANCH} (dry run)`);
@@ -110,6 +118,9 @@ async function tryRebase(queue: Queue, pull: QueuedPull): Promise<boolean> {
   try {
     await queue.rebase.rebasePullRequest(pull.id, pull.headOid);
   } catch (err) {
+    if (err instanceof RebaseForbidden) {
+      throw err;
+    }
     warning(`#${pull.number}: rebase onto ${BASE_BRANCH} refused, passed over: ${err instanceof Error ? err.message : String(err)}`);
     return false;
   }

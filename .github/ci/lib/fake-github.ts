@@ -1,7 +1,7 @@
 // An in-memory GitHub for tests: it records what a command asked for.
 
 import type { GitHub } from "./github.ts";
-import type { QueuedPull } from "./pr-queue.ts";
+import { RebaseForbidden, type QueuedPull } from "./pr-queue.ts";
 import type { PullRequest } from "./release-notes.ts";
 
 // FakeData is the repository the fake answers from, and what was asked of it.
@@ -23,6 +23,8 @@ export interface FakeData {
   // rebase GitHub refuses.
   rebased: string[];
   refuseRebase: Set<string>;
+  // Whether GitHub refuses the rebase token itself.
+  forbidRebase: boolean;
 }
 
 // fakeData is an empty repository.
@@ -39,6 +41,7 @@ export function fakeData(): FakeData {
     behind: new Map(),
     rebased: [],
     refuseRebase: new Set(),
+    forbidRebase: false,
   };
 }
 
@@ -76,6 +79,9 @@ export function fakeGitHub(data: FakeData): GitHub {
     queuedPullRequests: async (base) => data.openPulls.get(base) ?? [],
     behindBy: async (_base, sha) => data.behind.get(sha) ?? 0,
     async rebasePullRequest(id) {
+      if (data.forbidRebase) {
+        throw new RebaseForbidden("Resource not accessible by personal access token");
+      }
       if (data.refuseRebase.has(id)) {
         throw new Error("merge conflict between base and head");
       }

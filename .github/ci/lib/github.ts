@@ -5,7 +5,7 @@
 
 import { Octokit, RequestError } from "octokit";
 
-import { NO_CHECKS, type CheckState, type QueuedPull } from "./pr-queue.ts";
+import { NO_CHECKS, RebaseForbidden, type CheckState, type QueuedPull } from "./pr-queue.ts";
 import type { PullRequest } from "./release-notes.ts";
 
 // NOT_FOUND is the status GitHub answers for a release or ref that is not
@@ -87,6 +87,19 @@ mutation($id: ID!, $head: GitObjectID!) {
     pullRequest { number }
   }
 }`;
+
+// GRAPHQL_FORBIDDEN is the type GraphQL gives an error the token is not
+// permitted to cause.
+const GRAPHQL_FORBIDDEN = "FORBIDDEN";
+
+// graphqlForbidden reports whether err is a GraphQL response refusing the
+// token: an error carrying an errors list with a FORBIDDEN entry.
+export function graphqlForbidden(err: unknown): boolean {
+  if (typeof err !== "object" || err === null || !("errors" in err) || !Array.isArray(err.errors)) {
+    return false;
+  }
+  return err.errors.some((e: unknown) => typeof e === "object" && e !== null && "type" in e && e.type === GRAPHQL_FORBIDDEN);
+}
 
 // splitRepository is owner and name of an owner/name repository.
 export function splitRepository(repository: string): { owner: string; repo: string } {
@@ -178,7 +191,14 @@ export function gitHubFor(token: string, repository: string): GitHub {
       return data.behind_by;
     },
     async rebasePullRequest(id, expectedHeadOid) {
-      await octokit.graphql(REBASE_MUTATION, { id, head: expectedHeadOid });
+      try {
+        await octokit.graphql(REBASE_MUTATION, { id, head: expectedHeadOid });
+      } catch (err) {
+        if (graphqlForbidden(err)) {
+          throw new RebaseForbidden(`the rebase token may not rebase this pull request (${err instanceof Error ? err.message : String(err)}); it needs Contents, Pull requests and Workflows read and write on this repository`);
+        }
+        throw err;
+      }
     },
   };
 }
