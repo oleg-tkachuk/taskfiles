@@ -4,6 +4,10 @@
 # one before it is PATH's.
 source "$(dirname "$0")/lib.sh"
 
+# The go on PATH before any shim stands in for it: the fixture case at the end
+# runs deps:update against the real resolver.
+real_go=$(command -v go 2>/dev/null || :)
+
 # argv joined with "|", so one argument and two read differently.
 argv='printf "%s|" "$0" "$@" >> "$CALLS"; printf "\n" >> "$CALLS"'
 # DRIFT names the go subcommand whose -diff has something to report.
@@ -354,34 +358,52 @@ expect_output "drop the entry: GO-2026-0001" "ignore: and its clean result is wh
 pin_tools
 
 # deps:update names each direct requirement and each tool at @upgrade, and no
-# -u: -u would lift their dependencies past what the requirers ask for.
-# LISTED and TOOLS are what `go list -m … all` and `go list tool` answer, and
-# only with -mod=mod: read-only, go list refuses a module whose replaced
-# sibling an earlier module in the same run has just raised.
+# -u: -u would lift their dependencies past what the requirers ask for. Only
+# those with a newer version are named: @upgrade on a current module pins it,
+# and a requirer being upgraded may need it higher.
+# LISTED is what `go list -m -u … all` answers, a module per line — path,
+# indirect, newer version if any — and TOOLS what `go list … tool` does, a
+# package and its module per line. Both only with -mod=mod: read-only, go
+# list refuses a module whose replaced sibling an earlier module in the same
+# run has just raised.
 export LISTED="$WORK/listed" TOOLS="$WORK/tools"
-# shellcheck disable=SC2016 # the shim's own $1 and $2, written literally
-shim_go 'if [ "${1-} ${2-} ${3-}" = "list -mod=mod -m" ]; then cat "$LISTED"; exit 0; fi
-if [ "${1-} ${2-} ${3-}" = "list -mod=mod tool" ]; then cat "$TOOLS"; exit 0; fi'
-printf '%s\n' example.com/a example.com/b > "$LISTED"
-printf '%s\n' example.com/t/cmd/t > "$TOOLS"
+# shellcheck disable=SC2016 # the shim's own $1 to $4, written literally
+shim_go 'if [ "${1-} ${2-} ${3-} ${4-}" = "list -mod=mod -m -u" ]; then cat "$LISTED"; exit 0; fi
+if [ "${1-} ${2-} ${3-}" = "list -mod=mod -f" ]; then cat "$TOOLS"; exit 0; fi'
+printf '%s\n' 'example.com/a false v1.1.0' 'example.com/b false' 'example.com/t true v2.1.0' 'example.com/c true' 'example.com/i true v9.0.0' > "$LISTED"
+printf '%s\n' 'example.com/t/cmd/t example.com/t' 'example.com/c/cmd/c example.com/c' > "$TOOLS"
 reset_calls
 run_task go:deps:update
 expect_status ok "deps:update: bumps a module with requirements and a tool"
-expect_call "go|get|example.com/a@upgrade|example.com/b@upgrade|example.com/t/cmd/t@upgrade|" "deps:update: each requirement and tool is one @upgrade argument"
+expect_call "go|get|example.com/a@upgrade|example.com/t/cmd/t@upgrade|" "deps:update: each requirement and tool with a newer version is one @upgrade argument"
+refute_call "example.com/b@upgrade" "deps:update: a current requirement is left to the resolver"
+refute_call "example.com/c/cmd/c@upgrade" "deps:update: a tool whose module is current is left to the resolver"
+refute_call "example.com/i@upgrade" "deps:update: an indirect module that is no tool's is not named"
 refute_call "go|get|-u|" "deps:update: dependencies are left to the resolver, not -u"
+expect_output "deps bumped" "deps:update: a bump says so"
 
-: > "$LISTED"
+printf '%s\n' 'example.com/t true v2.1.0' > "$LISTED"
 reset_calls
 run_task go:deps:update
 expect_status ok "deps:update: a module of tools alone still bumps them"
 expect_call "go|get|example.com/t/cmd/t@upgrade|" "deps:update: the tools are named when nothing is required directly"
 
+printf '%s\n' 'example.com/b false' 'example.com/c true' > "$LISTED"
+reset_calls
+run_task go:deps:update
+expect_status ok "deps:update: a module with everything current passes"
+expect_output "every direct requirement and tool is current — nothing to bump" "deps:update: says everything is current"
+refute_call "go|get|" "deps:update: go get never runs without arguments"
+refute_call "go|mod|tidy|" "deps:update: nothing bumped, nothing tidied"
+refute_output "deps bumped" "deps:update: nothing bumped is not reported as a bump"
+
+printf '%s\n' 'example.com/i true v9.0.0' > "$LISTED"
 : > "$TOOLS"
 reset_calls
 run_task go:deps:update
 expect_status fail "deps:update: refuses a module with nothing to bump"
 expect_output "lists no direct requirement and no tool" "deps:update: says why"
-refute_call "go|get|" "deps:update: go get never runs without arguments"
+refute_call "go|get|" "deps:update: go get never runs on a module that lists nothing"
 
 # ─── deps:outdated ───────────────────────────────────────────────────────────
 # go list marks a module with a newer version in brackets; those lines are the
@@ -395,5 +417,113 @@ refute_output "every dependency current" "deps:outdated: does not call a tree wi
 shim_go
 run_task go:deps:outdated
 expect_output "every dependency current" "deps:outdated: says so when nothing has an update"
+
+# ─── deps:update against the real resolver ───────────────────────────────────
+# A file:// proxy serves example.com/req, whose newer release requires a
+# pseudo-version of example.com/dep past dep's last tag. Naming dep@upgrade
+# beside req@upgrade pins dep at that tag, and go get refuses the pair; left
+# unnamed, dep is raised by the resolver. A tool with a newer version moves,
+# and one that is current is left alone.
+readonly DEP_PSEUDO=v0.7.1-0.20261029223239-5deca1c7dab7
+# go list tool, and the tool directive, need go 1.24.
+readonly TOOL_MIN_MINOR=24
+go_minor() { "$real_go" env GOVERSION | awk -F'[.]' '{ print $2 + 0 }'; }
+if [ -z "$real_go" ]; then
+  pass "deps:update fixture: skipped, no go on PATH"
+elif [ "$(go_minor)" -lt "$TOOL_MIN_MINOR" ]; then
+  pass "deps:update fixture: skipped, go older than 1.$TOOL_MIN_MINOR"
+else
+  PROXY="$WORK/proxy"
+  # Each module version as a proxy serves it: .info, .mod and .zip under @v,
+  # and the tags alone in @v/list, so a pseudo-version is never latest.
+  cat > "$WORK/mkproxy.go" <<'GO'
+package main
+
+import (
+	"archive/zip"
+	"encoding/json"
+	"os"
+	"path/filepath"
+)
+
+func write(root, path, version, gomod string, files map[string]string, tagged bool) {
+	dir := filepath.Join(root, path, "@v")
+	must(os.MkdirAll(dir, 0o755))
+	must(os.WriteFile(filepath.Join(dir, version+".mod"), []byte(gomod), 0o644))
+	info, err := json.Marshal(map[string]string{"Version": version, "Time": "2026-10-29T22:32:39Z"})
+	must(err)
+	must(os.WriteFile(filepath.Join(dir, version+".info"), info, 0o644))
+	f, err := os.Create(filepath.Join(dir, version+".zip"))
+	must(err)
+	z := zip.NewWriter(f)
+	files["go.mod"] = gomod
+	for name, body := range files {
+		w, err := z.Create(path + "@" + version + "/" + name)
+		must(err)
+		_, err = w.Write([]byte(body))
+		must(err)
+	}
+	must(z.Close())
+	must(f.Close())
+	if tagged {
+		l, err := os.OpenFile(filepath.Join(dir, "list"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		must(err)
+		_, err = l.WriteString(version + "\n")
+		must(err)
+		must(l.Close())
+	}
+}
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+
+func main() {
+	root, pseudo := os.Args[1], os.Args[2]
+	dep := "module example.com/dep\n\ngo 1.24\n"
+	pkg := map[string]string{"dep.go": "package dep\n"}
+	write(root, "example.com/dep", "v0.7.0", dep, pkg, true)
+	write(root, "example.com/dep", pseudo, dep, map[string]string{"dep.go": "package dep\n"}, false)
+	req := func(v string) string { return "module example.com/req\n\ngo 1.24\n\nrequire example.com/dep " + v + "\n" }
+	src := func() map[string]string { return map[string]string{"req.go": "package req\n\nimport _ \"example.com/dep\"\n"} }
+	write(root, "example.com/req", "v1.0.0", req("v0.7.0"), src(), true)
+	write(root, "example.com/req", "v1.1.0", req(pseudo), src(), true)
+	cmd := func() map[string]string { return map[string]string{"cmd/t/main.go": "package main\n\nfunc main() {}\n"} }
+	for _, v := range []string{"v1.0.0", "v1.1.0"} {
+		write(root, "example.com/tool", v, "module example.com/tool\n\ngo 1.24\n", cmd(), true)
+	}
+	write(root, "example.com/cur", "v1.0.0", "module example.com/cur\n\ngo 1.24\n", map[string]string{"cmd/c/main.go": "package main\n\nfunc main() {}\n"}, true)
+}
+GO
+  (cd "$WORK" && GOFLAGS='' GOWORK=off "$real_go" run mkproxy.go "$PROXY" "$DEP_PSEUDO")
+
+  # The real go from here on, against the proxy alone. -modcacherw lets the
+  # EXIT trap remove the module cache with the rest of $WORK.
+  ln -sf "$real_go" "$BIN/go"
+  export GOPROXY="file://$PROXY" GOSUMDB=off GOTOOLCHAIN=local GOFLAGS=-modcacherw GOMODCACHE="$WORK/modcache" GOPRIVATE='' GONOPROXY='' GONOSUMDB=''
+  FIXTURE="$WORK/fixture"
+  mkdir -p "$FIXTURE"
+  printf '%s\n' 'module example.com/x' '' 'go 1.24' '' 'require (' '	example.com/dep v0.7.0' '	example.com/req v1.0.0' ')' '' 'tool (' '	example.com/cur/cmd/c' '	example.com/tool/cmd/t' ')' > "$FIXTURE/go.mod"
+  printf '%s\n' 'package main' '' 'import (' '	_ "example.com/dep"' '	_ "example.com/req"' ')' '' 'func main() {}' > "$FIXTURE/main.go"
+  (cd "$FIXTURE" && go mod tidy) > "$OUT" 2>&1
+  mv "$CONSUMER/Taskfile.yaml" "$FIXTURE/"
+  CONSUMER="$FIXTURE"
+
+  run_task go:deps:update
+  expect_status ok "deps:update fixture: a requirer needing a pseudo-version past a current tag bumps"
+  refute_output "not example.com/dep@upgrade" "deps:update fixture: the current requirement is not pinned against its requirer"
+  if has_line "$FIXTURE/go.mod" "	example.com/dep $DEP_PSEUDO"; then pass "deps:update fixture: the resolver raises the unnamed requirement"; else fail "deps:update fixture: dep is not at $DEP_PSEUDO"; fi
+  if has_line "$FIXTURE/go.mod" "	example.com/req v1.1.0"; then pass "deps:update fixture: the requirer moves to its newer release"; else fail "deps:update fixture: req is not at v1.1.0"; fi
+  if has_line "$FIXTURE/go.mod" "	example.com/tool v1.1.0 // indirect"; then pass "deps:update fixture: a tool with a newer version moves"; else fail "deps:update fixture: tool is not at v1.1.0"; fi
+  if has_line "$FIXTURE/go.mod" "	example.com/cur v1.0.0 // indirect"; then pass "deps:update fixture: a current tool stays"; else fail "deps:update fixture: cur moved"; fi
+
+  cp "$FIXTURE/go.mod" "$WORK/go.mod.bumped"
+  run_task go:deps:update
+  expect_status ok "deps:update fixture: a second run with everything current passes"
+  expect_output "every direct requirement and tool is current" "deps:update fixture: says everything is current"
+  if cmp -s "$FIXTURE/go.mod" "$WORK/go.mod.bumped"; then pass "deps:update fixture: a current tree is left as it is"; else fail "deps:update fixture: go.mod changed on a current tree"; fi
+fi
 
 finish
