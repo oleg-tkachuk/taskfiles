@@ -5,6 +5,7 @@
 
 import { Octokit, RequestError } from "octokit";
 
+import { NO_CHECKS, type CheckState, type QueuedPull } from "./pr-queue.ts";
 import type { PullRequest } from "./release-notes.ts";
 
 // NOT_FOUND is the status GitHub answers for a release or ref that is not
@@ -38,7 +39,54 @@ export interface GitHub {
   // createRelease publishes a release for tag with notes as its body. It is
   // false when tag already has a release.
   createRelease(tag: string, notes: string): Promise<boolean>;
+  // queuedPullRequests lists the open pull requests into base.
+  queuedPullRequests(base: string): Promise<QueuedPull[]>;
+  // behindBy is how many commits base has that sha does not.
+  behindBy(base: string, sha: string): Promise<number>;
+  // rebasePullRequest rebases the pull request with node id onto its base,
+  // refused when its head is no longer expectedHeadOid.
+  rebasePullRequest(id: string, expectedHeadOid: string): Promise<void>;
 }
+
+// OPEN_PULLS_QUERY reads the open pull requests into a base branch, a page
+// at a time.
+const OPEN_PULLS_QUERY = `
+query($owner: String!, $repo: String!, $base: String!, $cursor: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequests(states: OPEN, baseRefName: $base, first: 100, after: $cursor) {
+      nodes {
+        number
+        id
+        headRefOid
+        isDraft
+        isCrossRepository
+        autoMergeRequest { enabledAt }
+        commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}`;
+
+// OpenPull is one node of OPEN_PULLS_QUERY.
+interface OpenPull {
+  number: number;
+  id: string;
+  headRefOid: string;
+  isDraft: boolean;
+  isCrossRepository: boolean;
+  autoMergeRequest: { enabledAt: string } | null;
+  commits: { nodes: { commit: { statusCheckRollup: { state: CheckState } | null } }[] };
+}
+
+// REBASE_MUTATION rebases a pull request's branch onto its base, the only
+// update that keeps it mergeable under required linear history.
+const REBASE_MUTATION = `
+mutation($id: ID!, $head: GitObjectID!) {
+  updatePullRequestBranch(input: { pullRequestId: $id, expectedHeadOid: $head, updateMethod: REBASE }) {
+    pullRequest { number }
+  }
+}`;
 
 // splitRepository is owner and name of an owner/name repository.
 export function splitRepository(repository: string): { owner: string; repo: string } {
@@ -112,6 +160,25 @@ export function gitHubFor(token: string, repository: string): GitHub {
         }
         throw err;
       }
+    },
+    async queuedPullRequests(base) {
+      const result = await octokit.graphql.paginate<{ repository: { pullRequests: { nodes: OpenPull[] } } }>(OPEN_PULLS_QUERY, { ...where, base });
+      return result.repository.pullRequests.nodes.map((pull) => ({
+        number: pull.number,
+        id: pull.id,
+        headOid: pull.headRefOid,
+        draft: pull.isDraft,
+        crossRepository: pull.isCrossRepository,
+        autoMergeEnabledAt: pull.autoMergeRequest?.enabledAt,
+        checks: pull.commits.nodes[0]?.commit.statusCheckRollup?.state ?? NO_CHECKS,
+      }));
+    },
+    async behindBy(base, sha) {
+      const { data } = await octokit.rest.repos.compareCommitsWithBasehead({ ...where, basehead: `${base}...${sha}` });
+      return data.behind_by;
+    },
+    async rebasePullRequest(id, expectedHeadOid) {
+      await octokit.graphql(REBASE_MUTATION, { id, head: expectedHeadOid });
     },
   };
 }

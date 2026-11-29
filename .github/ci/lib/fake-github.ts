@@ -1,6 +1,7 @@
 // An in-memory GitHub for tests: it records what a command asked for.
 
 import type { GitHub } from "./github.ts";
+import type { QueuedPull } from "./pr-queue.ts";
 import type { PullRequest } from "./release-notes.ts";
 
 // FakeData is the repository the fake answers from, and what was asked of it.
@@ -14,11 +15,31 @@ export interface FakeData {
   labelled: { number: number; labels: string[] }[];
   dispatched: { eventType: string; payload: Record<string, string> }[];
   workflowRuns: { workflow: string; ref: string; inputs: Record<string, string> }[];
+  // The open pull requests, each base's.
+  openPulls: Map<string, QueuedPull[]>;
+  // How far behind its base each head commit is; absent is up to date.
+  behind: Map<string, number>;
+  // The node ids of the pull requests rebased, in order, and those whose
+  // rebase GitHub refuses.
+  rebased: string[];
+  refuseRebase: Set<string>;
 }
 
 // fakeData is an empty repository.
 export function fakeData(): FakeData {
-  return { tags: new Set(), releases: new Set(), notes: new Map(), pulls: new Map(), labelled: [], dispatched: [], workflowRuns: [] };
+  return {
+    tags: new Set(),
+    releases: new Set(),
+    notes: new Map(),
+    pulls: new Map(),
+    labelled: [],
+    dispatched: [],
+    workflowRuns: [],
+    openPulls: new Map(),
+    behind: new Map(),
+    rebased: [],
+    refuseRebase: new Set(),
+  };
 }
 
 // generatedNotes stands in for the notes GitHub writes: it names the range
@@ -51,6 +72,14 @@ export function fakeGitHub(data: FakeData): GitHub {
       data.releases.add(tag);
       data.notes.set(tag, notes);
       return true;
+    },
+    queuedPullRequests: async (base) => data.openPulls.get(base) ?? [],
+    behindBy: async (_base, sha) => data.behind.get(sha) ?? 0,
+    async rebasePullRequest(id) {
+      if (data.refuseRebase.has(id)) {
+        throw new Error("merge conflict between base and head");
+      }
+      data.rebased.push(id);
     },
   };
 }

@@ -1,0 +1,68 @@
+# A merge queue for a repository GitHub gives none: merge queues are for
+# organization-owned repositories, and this one is a personal account's.
+# Protection on main is strict, so a pull request behind main cannot merge
+# until it is rebased. This rebases the pull requests with auto-merge on, one
+# at a time, oldest auto-merge first; auto-merge lands each once its checks
+# pass, and that push to main runs this again for the next. The logic is
+# .github/ci/lib/pr-queue.ts.
+name: PR queue
+
+on:
+  # A merge: the next pull request is now behind.
+  push:
+    branches: [main]
+  # A pull request's checks finished: a red one at the head of the queue is
+  # passed over, and a newly queued one may be first. Nothing from the run
+  # that triggered this is read or checked out — only main and the API.
+  workflow_run:  # zizmor: ignore[dangerous-triggers]
+    workflows: [CI]
+    types: [completed]
+  # Auto-merge turned on while nothing else moves, and any missed event.
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      dryRun:
+        description: "Log what the queue would rebase and rebase nothing"
+        type: boolean
+        default: false
+
+# GITHUB_TOKEN reads the queue: the pull requests, their check states and how
+# far behind main each one is. The rebase is PR_QUEUE_TOKEN's.
+permissions:
+  contents: read  # how far behind main a pull request's head is
+  pull-requests: read  # the open pull requests and their auto-merge state
+  checks: read  # the check runs in each head's statusCheckRollup
+  statuses: read  # the commit statuses in it, renovate/stability-days among them
+
+concurrency:
+  # One step of the queue at a time; each run reads the queue afresh, so a
+  # run waiting here loses nothing to the one ahead of it.
+  group: pr-queue
+  cancel-in-progress: false
+
+jobs:
+  advance:
+    name: Advance the queue
+    # The token is an environment secret, not a repository one, so this job is
+    # the only thing that can read it — and the environment can be limited to
+    # main, which every trigger above runs on.
+    environment: pr-queue
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 'Setup: check out the repository'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+
+      - name: 'Setup: the CI scripts'
+        uses: ./.github/actions/setup-ci
+
+      - name: 'Run: rebase the next pull request behind main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_QUEUE_TOKEN: ${{ secrets.PR_QUEUE_TOKEN }}
+          DRY_RUN: ${{ inputs.dryRun && 'true' || '' }}
+        run: node .github/ci/pr-queue.ts
