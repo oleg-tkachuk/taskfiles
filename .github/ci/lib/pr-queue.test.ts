@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
 import { fakeData, fakeGitHub, type FakeData } from "./fake-github.ts";
-import { ACTION, BASE_BRANCH, CHECK_STATE, NO_CHECKS, advance, classify, queueOf, type CheckState, type QueuedPull } from "./pr-queue.ts";
+import { graphqlForbidden } from "./github.ts";
+import { ACTION, BASE_BRANCH, CHECK_STATE, NO_CHECKS, RebaseForbidden, advance, classify, queueOf, type CheckState, type QueuedPull } from "./pr-queue.ts";
 
 // pull is an open pull request with auto-merge on since minute, from this
 // repository, its head named after its number.
@@ -121,6 +122,24 @@ test("a refused rebase is a warning, and the next pull request is rebased", asyn
   assert.equal(result, 2);
   assert.deepEqual(data.rebased, ["PR_2"]);
   assert.ok(log.some((line) => line.startsWith("::warning::#1: rebase onto main refused")));
+});
+
+test("a token GitHub forbids fails the run instead of passing pull requests over", async (t) => {
+  const data = queued([pull(1, 0, CHECK_STATE.success), pull(2, 1, CHECK_STATE.success)], [1, 2]);
+  data.forbidRebase = true;
+  t.mock.method(console, "log", () => {});
+  const github = fakeGitHub(data);
+  await assert.rejects(advance({ read: github, rebase: github, dryRun: false }), RebaseForbidden);
+  assert.deepEqual(data.rebased, []);
+});
+
+test("graphqlForbidden: only a FORBIDDEN entry in a GraphQL errors list", () => {
+  const forbidden = Object.assign(new Error("Request failed"), { errors: [{ type: "FORBIDDEN", message: "Resource not accessible by personal access token" }] });
+  const conflict = Object.assign(new Error("Request failed"), { errors: [{ type: "UNPROCESSABLE", message: "merge conflict" }] });
+  assert.equal(graphqlForbidden(forbidden), true);
+  assert.equal(graphqlForbidden(conflict), false);
+  assert.equal(graphqlForbidden(new Error("network")), false);
+  assert.equal(graphqlForbidden(undefined), false);
 });
 
 test("every rebase refused leaves the queue where it is", async (t) => {
