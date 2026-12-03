@@ -53,6 +53,12 @@ vars:
   # A YAML comment line. A pin written in one is an example, not a pin: it
   # is neither counted nor rewritten.
   _TL_COMMENT_RE: '^[[:space:]]*#'
+  # An include Task may skip. Offline, from 3.55.0, it skips one that is not
+  # in the cache and says nothing — where a required one stops the load with
+  # the words below.
+  _TL_OPTIONAL_RE: 'optional:[[:space:]]*true'
+  _TL_REQUIRED: 'optional: false'
+  _TL_UNCACHED: 'was not found in the cache'
   # A pin of this library, up to the ref; and the ref itself.
   _TL_PIN_RE: 'taskfiles\.git//[^?[:space:]''"]*\?ref='
   _TL_REF_RE: '[^[:space:]''"&]+'
@@ -92,6 +98,13 @@ vars:
       }
       print out line
     }
+  # Prints the file with every optional include made a required one. Exits 1
+  # when it holds none, so the caller loads it a second time only if it does.
+  _TL_REQUIRE: |-
+    BEGIN { optional = ENVIRON["OPTIONAL"]; required = ENVIRON["REQUIRED"]; comment = ENVIRON["COMMENT"] }
+    $0 !~ comment && gsub(optional, required) { found = 1 }
+    { print }
+    END { exit !found }
   # Prints the Taskfiles to act on, one per line. Untracked ones too: a
   # Taskfile written a minute ago pins the library like any other.
   _TL_LIST: |-
@@ -180,6 +193,28 @@ tasks:
               awk '!/^(checking cache for|cache expired at|in offline mode)/ { print "    " $0 }' "$work/log" >&2
               fail=1
               loaded=0
+            fi
+            # An optional include that is not in the lock is skipped by the
+            # load above, silently, so it proves nothing about one. The file
+            # is loaded again with each made required, from stdin: `-t -`
+            # resolves includes and the cache from this directory all the
+            # same. Only Task saying the cache lacks a module is a verdict.
+            # Anything else that stops this load — an optional local file
+            # that is absent, which is what optional is for — is said rather
+            # than judged. Task reads includes together and reports whichever
+            # stops it first, so a Taskfile with both an absent local include
+            # and an unlocked optional one is refused on most runs, not all.
+            # A file git lists and the tree lacks has nothing to read.
+            if [ "$loaded" = 1 ] && [ -f "$f" ] && OPTIONAL={{._TL_OPTIONAL_RE | q}} REQUIRED={{._TL_REQUIRED | q}} COMMENT="$comment_re" awk {{._TL_REQUIRE | q}} "$f" > "$work/required"; then
+              if ! (cd "$dir" && task -v -t - --offline --remote-cache-dir "$cache" --color=false --list-all) < "$work/required" > "$work/strict" 2>&1; then
+                if UNCACHED={{._TL_UNCACHED | q}} awk 'index($0, ENVIRON["UNCACHED"]) { hit = 1 } END { exit !hit }' "$work/strict"; then
+                  printf '%s tasklib · %s marks an include optional that is not in its lock — offline, Task skips it and says nothing:\n' "{{._TL_ERR}}" "$f" >&2
+                  UNCACHED={{._TL_UNCACHED | q}} awk 'index($0, ENVIRON["UNCACHED"]) { print "    " $0 }' "$work/strict" >&2
+                  fail=1
+                else
+                  printf '%s tasklib · %s — an optional include is absent, so whether every optional one is in the lock was not checked\n' "{{._TL_SKIP}}" "$f" >&2
+                fi
+              fi
             fi
             # "<dir>\t<stem>\t<loaded>": a file Task named, and whether the
             # load it named it in went through — only then is it sure to be
