@@ -10,3 +10,6 @@ deploy/info.env
 # against their own disposable local registry, so the whole key pair is
 # generated fresh by `task sign` and none of it belongs in git.
 deploy/sigstore/
+# Task 3.55's local override of the root Taskfile: one machine's, never shared.
+[Tt]askfile.override.yml
+[Tt]askfile.override.yaml
