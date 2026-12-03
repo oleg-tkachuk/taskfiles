@@ -38,6 +38,15 @@ expect_output "did not complete" "unchanged: the CLI's exit code for it is not t
 # Creating the stack is the repository's own.
 (cd "$CONSUMER" && pulumi --non-interactive --cwd infra stack init dev >/dev/null)
 
+# ─── STACK is one of the project's ───────────────────────────────────────────
+# What `stack ls --json` prints is still a list of objects with a name, and
+# the CLI still takes a qualified name for a stack it lists by its last part.
+run_task pu:plan STACK=nope
+expect_status fail "STACK: a stack the CLI does not list is refused"
+expect_output "(allowed values : [dev])" "STACK: the names are read from what the CLI lists"
+run_task pu:plan STACK=organization/contract/dev
+expect_status ok "STACK: the CLI takes a qualified name for a stack it lists as dev"
+
 # ─── plan, unchanged, apply ──────────────────────────────────────────────────
 run_task pu:plan STACK=dev
 expect_status ok "plan: previews a stack with nothing in it yet"

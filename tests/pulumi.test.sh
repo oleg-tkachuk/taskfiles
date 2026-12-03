@@ -10,6 +10,7 @@ source "$(dirname "$0")/lib.sh"
 shim pulumi '
 printf "environment: HELM_REPOSITORY_CONFIG=%s EXAMPLE_TEARDOWN=%s PROBE=%s\n" "${HELM_REPOSITORY_CONFIG-unset}" "${EXAMPLE_TEARDOWN-unset}" "${PROBE-unset}" >> "$CALLS"
 case " $* " in
+  *" stack ls --json "*) printf "%s\n" "${FAKE_STACKS:-}"; exit 0 ;;
   *" preview "*) printf "%s\n" "~ one resource will change"; exit "${FAKE_PREVIEW:-0}" ;;
   *" up "*) printf "%s\n" "updated"; exit "${FAKE_UP:-0}" ;;
   *" destroy "*" --preview-only "*) printf "%s\n" "- one resource will go"; exit "${FAKE_DESTROY_PREVIEW:-0}" ;;
@@ -28,6 +29,20 @@ called_before() {
     fail "$3: '$1' was not called before '$2'"; quoted '    > ' "$CALLS"
   fi
 }
+
+# refute_acted <case name> — the CLI was asked for nothing but the list of
+# stacks, which every call given a STACK reads before anything is checked.
+refute_acted() {
+  if LIST=" stack ls --json" awk 'index($0, "pulumi ") == 1 && !index($0, ENVIRON["LIST"]) { acted = 1 } END { exit !acted }' "$CALLS"; then
+    fail "$1: the CLI was run for more than the list"; quoted '    > ' "$CALLS"
+  else
+    pass "$1"
+  fi
+}
+
+# What the shimmed CLI lists under FAKE_STACKS; with it unset it lists
+# nothing, and a STACK is then held to no list.
+readonly STACKS='[{"name":"dev","current":false},{"name":"prod","current":true}]'
 
 URN_A='urn:pulumi:dev::app::kubernetes:helm.sh/v3:Release::traefik'
 URN_B='urn:pulumi:dev::app::random:index/randomString:RandomString::r'
@@ -57,6 +72,53 @@ expect_call "preview --stack dev --policy-pack /p" "plan: PULUMI_PLAN_FLAGS are 
 refute_call "--diff" "plan: and replace the default one"
 consumer pu pulumi '{ PULUMI_DIR: infra }'
 
+# ─── STACK is one of the project's ───────────────────────────────────────────
+export FAKE_STACKS=$STACKS
+reset_calls
+run_task pu:plan STACK=dev
+expect_status ok "STACK: a stack the project lists is taken"
+expect_call "pulumi --non-interactive --cwd infra stack ls --json" "STACK: the list is read from PULUMI_DIR, with no terminal"
+expect_call "preview --stack dev" "STACK: and the preview runs on it"
+
+reset_calls
+run_task pu:plan STACK=nope
+expect_status fail "STACK: a stack the project does not list is refused"
+expect_output "STACK has an invalid value : 'nope' (allowed values : [dev prod])" "STACK: names the ones it lists"
+refute_acted "STACK: nothing runs on one"
+
+# The CLI takes organization/project/stack for a stack it lists by its last
+# part alone, so a qualified name is held to no list.
+reset_calls
+run_task pu:plan STACK=organization/app/dev
+expect_status ok "STACK: a qualified name is not held to the list"
+refute_call "stack ls" "STACK: and the list is not read for one"
+expect_call "preview --stack organization/app/dev" "STACK: it reaches the CLI as given"
+
+# PULUMI_ENV may name another backend than the one the list would be read
+# from, and cannot be passed to the listing: Task prints that command.
+reset_calls
+run_task -v pu:plan STACK=nope PULUMI_ENV=PULUMI_ACCESS_TOKEN=s3cr3t
+expect_status ok "STACK: under PULUMI_ENV it is held to no list"
+refute_call "stack ls" "STACK: and the list is not read"
+refute_output "s3cr3t" "STACK: no value of PULUMI_ENV is printed, verbose or not"
+
+# Listing the tasks reads nothing.
+reset_calls
+run_task --list-all
+refute_call "pulumi" "STACK: listing the tasks does not run the CLI"
+
+# Without yq the list cannot be read, and nothing is refused for it.
+shim yq 'exit 1'
+run_task pu:plan STACK=nope
+expect_status ok "STACK: without yq it is held to no list"
+rm -f "$BIN/yq"
+unset FAKE_STACKS
+
+# A list that cannot be read — not logged in, no such project — refuses
+# nothing: the CLI says what is wrong, in its own words.
+run_task pu:plan STACK=nope
+expect_status ok "STACK: a list that cannot be read refuses nothing"
+
 # ─── TARGETS ─────────────────────────────────────────────────────────────────
 reset_calls
 run_task pu:plan STACK=dev TARGETS="$URN_A $URN_B"
@@ -68,18 +130,18 @@ reset_calls
 run_task pu:plan STACK=dev TARGETS='**::Release::traefik'
 expect_status fail "TARGETS: a pattern is refused"
 expect_output "is a pattern" "TARGETS: says why"
-refute_call "pulumi" "TARGETS: nothing runs on one"
+refute_acted "TARGETS: nothing runs on one"
 
 reset_calls
 run_task pu:plan STACK=dev TARGETS="$URN_A urn:pulumi:dev::app::x:y:Z::na?e"
 expect_status fail "TARGETS: one pattern among whole URNs is refused too"
-refute_call "pulumi" "TARGETS: and nothing runs"
+refute_acted "TARGETS: and nothing runs"
 
 # A pattern is read as written, not as the files it happens to match here.
 reset_calls
 run_task pu:plan STACK=dev TARGETS='inf*'
 expect_status fail "TARGETS: a pattern that matches a file is still a pattern"
-refute_call "pulumi" "TARGETS: and is not run as that file's name"
+refute_acted "TARGETS: and is not run as that file's name"
 
 # ─── apply ───────────────────────────────────────────────────────────────────
 # The preview first, so the question is asked with the changes on screen.
@@ -261,7 +323,7 @@ refute_call "--show-secrets" "output: SHOW_SECRETS=0 does not"
 reset_calls
 run_task pu:output STACK=dev OUTPUT=password SHOW_SECRETS=yes
 expect_status fail "output: SHOW_SECRETS takes 0 or 1 and nothing else"
-refute_call "pulumi" "output: nothing is read on another value"
+refute_acted "output: nothing is read on another value"
 
 reset_calls
 run_task pu:output STACK=dev
@@ -325,7 +387,7 @@ reset_calls
 run_task pu:plan STACK=dev
 expect_status fail "PULUMI_DIR: a directory that does not exist is refused"
 expect_output "nowhere" "PULUMI_DIR: names it"
-refute_call "pulumi" "PULUMI_DIR: nothing runs"
+refute_acted "PULUMI_DIR: nothing runs"
 
 # ─── on the call ─────────────────────────────────────────────────────────────
 # A repository with several projects includes the module once and names the
@@ -369,7 +431,7 @@ reset_calls
 run_task go
 expect_status fail "on the call: a PULUMI_DIR that does not exist is refused"
 expect_output "layers/20-absent" "on the call: names it"
-refute_call "pulumi" "on the call: nothing runs"
+refute_acted "on the call: nothing runs"
 
 calling plan '{ STACK: dev, PULUMI_PLAN_FLAGS: "--refresh" }'
 reset_calls
@@ -430,6 +492,14 @@ reset_calls
 run_task go
 expect_call "environment: HELM_REPOSITORY_CONFIG=unset EXAMPLE_TEARDOWN=unset PROBE=unset" "PULUMI_ENV: a call without it runs with none of it"
 
+# It may name the backend, and is not passed to the listing of stacks: a
+# call that has one holds STACK to no list.
+calling plan '{ STACK: nope, PULUMI_ENV: "PROBE=a" }'
+reset_calls
+FAKE_STACKS=$STACKS run_task go
+expect_status ok "PULUMI_ENV: on a call, STACK is held to no list"
+refute_call "stack ls" "PULUMI_ENV: on a call, the list of stacks is not read"
+
 # The preview a change is shown by runs in the environment the change does.
 calling destroy '{ STACK: dev, CONFIRM: dev, PULUMI_ENV: "EXAMPLE_TEARDOWN=1" }'
 reset_calls
@@ -465,6 +535,10 @@ tasks:
       - task: pu:plan
         vars: { STACK: dev, PULUMI_ENV: "" }
 YAML
+reset_calls
+FAKE_STACKS=$STACKS run_task pu:plan STACK=nope
+expect_status ok "PULUMI_ENV: at the include, STACK is held to no list"
+refute_call "stack ls" "PULUMI_ENV: at the include, the list of stacks is not read"
 reset_calls
 run_task pu:plan STACK=dev
 expect_call "EXAMPLE_TEARDOWN=0 PROBE=include" "PULUMI_ENV: at the include, it is every call's"

@@ -51,13 +51,15 @@ version: "3"
 #
 # And on the call itself:
 #
-#   STACK                 required by every task: the stack to act on
+#   STACK                 required by every task: the stack to act on, and
+#                         one of those the project lists where they can be
+#                         listed — see _PU_LIST_SH for where they cannot
 #   TARGETS               whole URNs, separated by spaces, to narrow the call to
 #   CONFIRM               required by destroy: the stack's name again
 #   OUTPUT                required by output: the name of the output to print
 #   SHOW_SECRETS          1 for output to print a secret in plaintext (default 0)
 # ─────────────────────────────────────────────────────────────────────────────
-# shell-verbatim: _PU_SH _PU_PLAN_FLAGS _PU_UP_FLAGS _PU_DESTROY_FLAGS _PU_REFRESH_FLAGS PULUMI_PLAN_FLAGS PULUMI_UP_FLAGS PULUMI_DESTROY_FLAGS PULUMI_REFRESH_FLAGS
+# shell-verbatim: _PU_SH _PU_LIST_SH _PU_QUALIFIED _PU_PLAN_FLAGS _PU_UP_FLAGS _PU_DESTROY_FLAGS _PU_REFRESH_FLAGS PULUMI_PLAN_FLAGS PULUMI_UP_FLAGS PULUMI_DESTROY_FLAGS PULUMI_REFRESH_FLAGS
 
 silent: true
 
@@ -79,6 +81,29 @@ vars:
   # Any other non-zero code is a preview that did not finish. The CLI has had
   # distinct codes since 3.227.0; before that, both were 255.
   _PU_CHANGED: "7"
+  # Interpolated by every task below, into the command that lists the stacks
+  # STACK is held to: `stacks <directory> <set when PULUMI_ENV is> <stack>` prints
+  # the project's stacks, one a line, and an empty list restricts nothing.
+  #
+  # It prints none, rather than guess, wherever the list could be another
+  # backend's or another spelling's than the call's:
+  #   - PULUMI_ENV is set. It may name the backend or carry its token, and it
+  #     cannot be passed here: Task prints the text of a command that computes
+  #     a var under --verbose, and when it fails, secret or not. So only
+  #     whether it is set arrives, never what it holds.
+  #   - STACK is qualified. The CLI takes organization/project/stack for a
+  #     stack it lists by its last part alone.
+  #   - the CLI, yq or the listing itself is not there. The task's own
+  #     preconditions and the CLI then say what is wrong, in their words.
+  # And it never fails, for the first reason again.
+  _PU_QUALIFIED: "*/*"
+  _PU_LIST_SH: |
+    stacks() {
+      [ -z "$2" ] || return 0
+      case "$3" in {{._PU_QUALIFIED}}) return 0 ;; esac
+      command -v yq >/dev/null 2>&1 || return 0
+      pulumi --non-interactive --cwd "$1" stack ls --json 2>/dev/null | yq -p json -r '.[].name' 2>/dev/null || true
+    }
   # Status markers. The shape carries the meaning, so a line still reads in
   # a monochrome log; the colour sits on top and drops out under NO_COLOR.
   _PU_OK: '{{if .NO_COLOR}}✔ ok    ·{{else}}{{"\x1b[32m✔ ok\x1b[0m    ·"}}{{end}}'
@@ -152,10 +177,11 @@ tasks:
   plan:
     desc: "Preview the update of STACK; changes nothing"
     requires:
-      vars: [STACK]
+      vars: [{ name: STACK, enum: { ref: "._PU_STACKS | splitLines | compact" } }]
     vars:
       _PU_DIR: '{{or .PULUMI_DIR ._PU_DIR}}'
       _PU_ENV: { value: '{{or .PULUMI_ENV ._PU_ENV}}', secret: true }
+      _PU_STACKS: { sh: '{{._PU_LIST_SH}} stacks {{._PU_DIR | q}} "{{if ._PU_ENV}}set{{end}}" {{.STACK | default "" | q}}' }
       _PU_PLAN_FLAGS: '{{or .PULUMI_PLAN_FLAGS ._PU_PLAN_FLAGS}}'
     cmds:
       - task: _ready
@@ -173,10 +199,11 @@ tasks:
     # rather than replay the first — so what is approved is what was just
     # shown, and the update computes it again.
     requires:
-      vars: [STACK]
+      vars: [{ name: STACK, enum: { ref: "._PU_STACKS | splitLines | compact" } }]
     vars:
       _PU_DIR: '{{or .PULUMI_DIR ._PU_DIR}}'
       _PU_ENV: { value: '{{or .PULUMI_ENV ._PU_ENV}}', secret: true }
+      _PU_STACKS: { sh: '{{._PU_LIST_SH}} stacks {{._PU_DIR | q}} "{{if ._PU_ENV}}set{{end}}" {{.STACK | default "" | q}}' }
       _PU_UP_FLAGS: '{{or .PULUMI_UP_FLAGS ._PU_UP_FLAGS}}'
     deps:
       - task: plan
@@ -191,10 +218,11 @@ tasks:
   destroy:plan:
     desc: "Preview the destruction of STACK; changes nothing"
     requires:
-      vars: [STACK]
+      vars: [{ name: STACK, enum: { ref: "._PU_STACKS | splitLines | compact" } }]
     vars:
       _PU_DIR: '{{or .PULUMI_DIR ._PU_DIR}}'
       _PU_ENV: { value: '{{or .PULUMI_ENV ._PU_ENV}}', secret: true }
+      _PU_STACKS: { sh: '{{._PU_LIST_SH}} stacks {{._PU_DIR | q}} "{{if ._PU_ENV}}set{{end}}" {{.STACK | default "" | q}}' }
       _PU_DESTROY_FLAGS: '{{or .PULUMI_DESTROY_FLAGS ._PU_DESTROY_FLAGS}}'
     cmds:
       - task: _ready
@@ -210,10 +238,11 @@ tasks:
     # --yes there is no prompt, and a second word that has to agree is what
     # stands between a wrong STACK and its loss.
     requires:
-      vars: [STACK, CONFIRM]
+      vars: [{ name: STACK, enum: { ref: "._PU_STACKS | splitLines | compact" } }, CONFIRM]
     vars:
       _PU_DIR: '{{or .PULUMI_DIR ._PU_DIR}}'
       _PU_ENV: { value: '{{or .PULUMI_ENV ._PU_ENV}}', secret: true }
+      _PU_STACKS: { sh: '{{._PU_LIST_SH}} stacks {{._PU_DIR | q}} "{{if ._PU_ENV}}set{{end}}" {{.STACK | default "" | q}}' }
       _PU_DESTROY_FLAGS: '{{or .PULUMI_DESTROY_FLAGS ._PU_DESTROY_FLAGS}}'
     deps:
       - task: destroy:plan
@@ -235,10 +264,11 @@ tasks:
     # program makes, or one made behind the state when the flags refresh — and
     # not a change in the stack's outputs alone, which the CLI does not count.
     requires:
-      vars: [STACK]
+      vars: [{ name: STACK, enum: { ref: "._PU_STACKS | splitLines | compact" } }]
     vars:
       _PU_DIR: '{{or .PULUMI_DIR ._PU_DIR}}'
       _PU_ENV: { value: '{{or .PULUMI_ENV ._PU_ENV}}', secret: true }
+      _PU_STACKS: { sh: '{{._PU_LIST_SH}} stacks {{._PU_DIR | q}} "{{if ._PU_ENV}}set{{end}}" {{.STACK | default "" | q}}' }
       _PU_PLAN_FLAGS: '{{or .PULUMI_PLAN_FLAGS ._PU_PLAN_FLAGS}}'
     cmds:
       - task: _ready
@@ -261,10 +291,11 @@ tasks:
   refresh:plan:
     desc: "Preview what a refresh of STACK would write to its state; changes nothing"
     requires:
-      vars: [STACK]
+      vars: [{ name: STACK, enum: { ref: "._PU_STACKS | splitLines | compact" } }]
     vars:
       _PU_DIR: '{{or .PULUMI_DIR ._PU_DIR}}'
       _PU_ENV: { value: '{{or .PULUMI_ENV ._PU_ENV}}', secret: true }
+      _PU_STACKS: { sh: '{{._PU_LIST_SH}} stacks {{._PU_DIR | q}} "{{if ._PU_ENV}}set{{end}}" {{.STACK | default "" | q}}' }
       _PU_REFRESH_FLAGS: '{{or .PULUMI_REFRESH_FLAGS ._PU_REFRESH_FLAGS}}'
     cmds:
       - task: _ready
@@ -280,10 +311,11 @@ tasks:
     # or that the provider could not reach, leaves it. So it is shown and
     # asked about as an update is.
     requires:
-      vars: [STACK]
+      vars: [{ name: STACK, enum: { ref: "._PU_STACKS | splitLines | compact" } }]
     vars:
       _PU_DIR: '{{or .PULUMI_DIR ._PU_DIR}}'
       _PU_ENV: { value: '{{or .PULUMI_ENV ._PU_ENV}}', secret: true }
+      _PU_STACKS: { sh: '{{._PU_LIST_SH}} stacks {{._PU_DIR | q}} "{{if ._PU_ENV}}set{{end}}" {{.STACK | default "" | q}}' }
       _PU_REFRESH_FLAGS: '{{or .PULUMI_REFRESH_FLAGS ._PU_REFRESH_FLAGS}}'
     deps:
       - task: refresh:plan
@@ -301,10 +333,11 @@ tasks:
     # Every output at once is not offered — it is where a secret gets printed
     # by somebody who asked for something else.
     requires:
-      vars: [STACK, OUTPUT]
+      vars: [{ name: STACK, enum: { ref: "._PU_STACKS | splitLines | compact" } }, OUTPUT]
     vars:
       _PU_DIR: '{{or .PULUMI_DIR ._PU_DIR}}'
       _PU_ENV: { value: '{{or .PULUMI_ENV ._PU_ENV}}', secret: true }
+      _PU_STACKS: { sh: '{{._PU_LIST_SH}} stacks {{._PU_DIR | q}} "{{if ._PU_ENV}}set{{end}}" {{.STACK | default "" | q}}' }
     preconditions:
       - sh: 'case {{.SHOW_SECRETS | default "0" | q}} in 0|1) ;; *) exit 1 ;; esac'
         msg: "SHOW_SECRETS is {{.SHOW_SECRETS}} — it is 1 to print a secret in plaintext, or 0"

@@ -170,6 +170,37 @@ with no `STACK` is refused rather than left to that file. `--non-interactive`
 goes on every call too: nothing here waits on a terminal that a pipeline does
 not have.
 
+## And held to the stacks there are
+
+`STACK` is checked against what `pulumi stack ls` lists for the project
+before anything else runs, so a name that is not one of them stops there,
+with the ones it could have been:
+
+```console
+$ task pulumi:plan STACK=prd
+task: Task "pulumi:plan" cancelled because it is missing required variables:
+  - STACK has an invalid value : 'prd' (allowed values : [dev prod])
+```
+
+With `--interactive` and no `STACK`, Task 3.55 offers the same list as a
+menu to pick from.
+
+The list is read once for a call, `apply`'s own preview included, and it
+costs one more run of the CLI: a refused call is no longer one where the CLI
+was not run at all. Three cases are held to no list, because the list could
+be the wrong one or cannot be read, and are left to the CLI as before:
+
+- `PULUMI_ENV` is set. It may name the backend or carry its token, and it is
+  not passed to the listing: Task prints the text of a command that computes
+  a var under `--verbose`, and when it fails, secret or not.
+- `STACK` is qualified. The CLI takes `organization/project/stack` for a
+  stack it lists by its last part alone.
+- the list cannot be read: the CLI is not logged in, `PULUMI_DIR` is not a
+  project, or `yq`, which reads the CLI's JSON, is not installed.
+
+None of the three says so. Which stack is acted on is still the CLI's to
+refuse.
+
 ## Shown, then asked
 
 Task runs a task's dependencies and then asks its prompt, so `apply` previews
