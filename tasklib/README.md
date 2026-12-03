@@ -107,6 +107,18 @@ Then it loads every Taskfile with `--offline`, so a pin whose lock was never
 refreshed, or never committed, fails here rather than for whoever runs it
 next. It downloads nothing.
 
+A Taskfile that marks an include `optional: true` is loaded a second time.
+Offline, Task 3.55 skips an optional remote include that is not in the cache
+and says nothing, so the first load passes with the module missing. The
+second has every optional include made required — fed to Task on stdin,
+nothing is written — and `check` refuses the Taskfile when Task then reports
+a module as not found in the cache. Should that load stop for another reason,
+which an optional local file that is absent is, `check` says the optional
+includes were not checked and fails nothing. A Taskfile with both — an absent
+local include and an optional module with no lock — gets either answer: Task
+reads includes together and reports whichever stops it first. Measured on
+3.55.0, twenty runs each way round, it was refused 18 and 3 times.
+
 Last, the lock itself. Offline, Task reads a module's `.yaml` and never its
 `.checksum`, so a lock can load and still be wrong. `check` refuses:
 

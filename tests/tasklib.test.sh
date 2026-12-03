@@ -23,6 +23,11 @@ lock_file() { printf '%s/git.fake.%s.checksum' "$LOCK" "$1"; }
 # the colour starting each line and ending on the next, unless --color=false
 # is passed. Under FAKE_GARBLED each line is run into the start of another, as
 # writes that interleave leave it: it still starts as one, and names no file.
+# A module missing from the cache stops an offline load in Task's own words —
+# unless the Taskfile marks an include `optional: true`, when it is skipped
+# without a word, as Task does from 3.55.0. `-t -` reads the Taskfile from
+# stdin; under FAKE_ABSENT that load stops at a local include that is not
+# there, before it reaches the cache.
 # Each faked call records whether git's GIT_DIR reached it.
 REAL_TASK=$(command -v task)
 export REAL_TASK
@@ -43,6 +48,11 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+if [ "$file" = - ]; then
+  file="$(dirname "$FAILS")/stdin.yaml"
+  cat > "$file"
+  if [ -n "${FAKE_ABSENT:-}" ]; then echo "task: No Taskfile found at \"absent.yaml\"" >&2; exit 1; fi
+fi
 refs=$(awk "{ ref = \"\"; while (match(\$0, /taskfiles\\.git[^?]*[?]ref=[^\\047\" ]*/)) { ref = substr(\$0, RSTART, RLENGTH); \$0 = substr(\$0, RSTART + RLENGTH) } if (ref != \"\") { sub(/.*ref=/, \"\", ref); print ref } }" "$file" | sort -u)
 if [ "$mode" = download ]; then
   left=$(cat "$FAILS" 2>/dev/null || printf 0)
@@ -55,7 +65,11 @@ if [ "$mode" = download ]; then
   exit 0
 fi
 for r in $refs; do
-  [ -f "$cache/remote/git.fake.$r.yaml" ] || { echo "not found in the cache" >&2; exit 1; }
+  if [ ! -f "$cache/remote/git.fake.$r.yaml" ]; then
+    if awk "/optional: true/ { hit = 1 } END { exit !hit }" "$file"; then continue; fi
+    printf "task: Taskfile \"https://example.invalid//m?ref=%s\" was not found in the cache. Remove the --offline flag\n" "$r" >&2
+    exit 1
+  fi
   [ -z "${FAKE_GARBLED:-}" ] || printf "checking cache for \"https://example.invalid//m?ref=%s\" in \"" "$r" >&2
   [ -n "${FAKE_SILENT:-}" ] || printf "%schecking cache for \"https://example.invalid//m?ref=%s\" in \"%s/%s/remote/git.fake.%s.yaml\"\n%s" "$on" "$r" "$PWD" "$cache" "$r" "$off" >&2
 done'
@@ -193,6 +207,35 @@ rm -rf "$CONSUMER/api/.task"
 run_task tasklib:check
 expect_status fail "check: a Taskfile with no lock is refused"
 expect_output "api/Taskfile.yaml does not load from its lock" "check: names the Taskfile that does not load"
+
+# An include marked optional, and not in the lock: Task loads the Taskfile
+# without it and says nothing, so the load alone would pass it.
+printf "includes:\n  extra: { taskfile: '%s', optional: true }\n" "$PIN$NEW" >> "$CONSUMER/api/Taskfile.yaml"
+reset_calls
+run_task tasklib:check
+expect_status fail "check: an optional include that is not in the lock is refused"
+expect_output "api/Taskfile.yaml marks an include optional that is not in its lock" "check: names the Taskfile whose optional include has no lock"
+expect_output "    task: Taskfile \"https://example.invalid//m?ref=" "check: shows what Task said of the module it did not find, indented"
+refute_output "api/Taskfile.yaml does not load from its lock" "check: the Taskfile itself is not called one that does not load"
+expect_call "-v -t - --offline --remote-cache-dir .task" "check: loads a Taskfile with an optional include again, from stdin"
+
+# A local include that is optional and absent stops that second load before
+# the cache is reached: nothing is known of the lock, and that is said.
+FAKE_ABSENT=1 run_task tasklib:check
+expect_status ok "check: an optional include that is absent fails nothing"
+expect_output "○ skip  · tasklib · api/Taskfile.yaml — an optional include is absent" "check: says the optional includes were not checked"
+
+run_task tasklib:lock
+run_task tasklib:check
+expect_status ok "check: an optional include that is in the lock passes"
+refute_output "optional" "check: a locked optional include is not mentioned"
+
+# A Taskfile with no optional include is loaded once.
+reset_calls
+pinned api/Taskfile.yaml "$NEW"
+run_task tasklib:check
+refute_call "-t - --offline" "check: a Taskfile with no optional include is not loaded a second time"
+rm -rf "$CONSUMER/api/.task"
 
 # Tracked, and deleted from the working tree: git still lists it. Reading the
 # pins passes it by, and whether it loads is left to the load to say — here
