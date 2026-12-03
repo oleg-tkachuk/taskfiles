@@ -24,10 +24,10 @@ lock_file() { printf '%s/git.fake.%s.checksum' "$LOCK" "$1"; }
 # is passed. Under FAKE_GARBLED each line is run into the start of another, as
 # writes that interleave leave it: it still starts as one, and names no file.
 # A module missing from the cache stops an offline load in Task's own words —
-# unless the Taskfile marks an include `optional: true`, when it is skipped
-# without a word, as Task does from 3.55.0. `-t -` reads the Taskfile from
-# stdin; under FAKE_ABSENT that load stops at a local include that is not
-# there, before it reaches the cache.
+# unless the include that pins it is optional, in any spelling Task takes for
+# true, when it is skipped without a word, as Task does from 3.55.0. `-t -`
+# reads the Taskfile from stdin. A required include of absent.yaml stops the
+# load before the cache is reached, as a local file that is not there does.
 # Each faked call records whether git's GIT_DIR reached it.
 REAL_TASK=$(command -v task)
 export REAL_TASK
@@ -51,8 +51,8 @@ done
 if [ "$file" = - ]; then
   file="$(dirname "$FAILS")/stdin.yaml"
   cat > "$file"
-  if [ -n "${FAKE_ABSENT:-}" ]; then echo "task: No Taskfile found at \"absent.yaml\"" >&2; exit 1; fi
 fi
+if awk "/absent[.]yaml.*optional: false/ { hit = 1 } END { exit !hit }" "$file"; then echo "task: No Taskfile found at \"absent.yaml\"" >&2; exit 1; fi
 refs=$(awk "{ ref = \"\"; while (match(\$0, /taskfiles\\.git[^?]*[?]ref=[^\\047\" ]*/)) { ref = substr(\$0, RSTART, RLENGTH); \$0 = substr(\$0, RSTART + RLENGTH) } if (ref != \"\") { sub(/.*ref=/, \"\", ref); print ref } }" "$file" | sort -u)
 if [ "$mode" = download ]; then
   left=$(cat "$FAILS" 2>/dev/null || printf 0)
@@ -66,7 +66,7 @@ if [ "$mode" = download ]; then
 fi
 for r in $refs; do
   if [ ! -f "$cache/remote/git.fake.$r.yaml" ]; then
-    if awk "/optional: true/ { hit = 1 } END { exit !hit }" "$file"; then continue; fi
+    if awk "/taskfiles[.]git.*optional: (true|yes)/ { hit = 1 } END { exit !hit }" "$file"; then continue; fi
     printf "task: Taskfile \"https://example.invalid//m?ref=%s\" was not found in the cache. Remove the --offline flag\n" "$r" >&2
     exit 1
   fi
@@ -209,25 +209,37 @@ expect_status fail "check: a Taskfile with no lock is refused"
 expect_output "api/Taskfile.yaml does not load from its lock" "check: names the Taskfile that does not load"
 
 # An include marked optional, and not in the lock: Task loads the Taskfile
-# without it and says nothing, so the load alone would pass it.
-printf "includes:\n  extra: { taskfile: '%s', optional: true }\n" "$PIN$NEW" >> "$CONSUMER/api/Taskfile.yaml"
+# without it and says nothing, so the load alone would pass it. Spelled `yes`,
+# which Task takes for true and a pattern for `optional: true` would not.
+printf "includes:\n  extra: { taskfile: '%s', optional: yes }\n" "$PIN$NEW" >> "$CONSUMER/api/Taskfile.yaml"
 reset_calls
 run_task tasklib:check
 expect_status fail "check: an optional include that is not in the lock is refused"
-expect_output "api/Taskfile.yaml marks an include optional that is not in its lock" "check: names the Taskfile whose optional include has no lock"
+expect_output "api/Taskfile.yaml marks the include extra optional, and it is not in the lock" "check: names the Taskfile and the optional include with no lock"
 expect_output "    task: Taskfile \"https://example.invalid//m?ref=" "check: shows what Task said of the module it did not find, indented"
 refute_output "api/Taskfile.yaml does not load from its lock" "check: the Taskfile itself is not called one that does not load"
 expect_call "-v -t - --offline --remote-cache-dir .task" "check: loads a Taskfile with an optional include again, from stdin"
 
-# A local include that is optional and absent stops that second load before
-# the cache is reached: nothing is known of the lock, and that is said.
-FAKE_ABSENT=1 run_task tasklib:check
-expect_status ok "check: an optional include that is absent fails nothing"
-expect_output "○ skip  · tasklib · api/Taskfile.yaml — an optional include is absent" "check: says the optional includes were not checked"
+# A local include that is optional and absent, read ahead of it: made
+# required with the rest it would stop the load before the cache is reached.
+# Each optional include is required on its own, so it hides nothing.
+printf "  local: { taskfile: ./absent.yaml, optional: true }\n" >> "$CONSUMER/api/Taskfile.yaml"
+run_task tasklib:check
+expect_status fail "check: an absent optional include does not hide one that is not in the lock"
+expect_output "marks the include extra optional" "check: still names the include with no lock"
+refute_output "marks the include local optional" "check: an optional local file that is absent is not refused"
+
+# Which includes are optional is yq's to say; without it the check is skipped.
+shim yq 'exit 1'
+run_task tasklib:check
+expect_status ok "check: no yq is a skipped check, not a failure"
+expect_output "▲ warn  · tasklib · yq absent — whether the optional includes of api/Taskfile.yaml are in the lock was not checked" "check: says which Taskfile's optional includes were not checked"
+refute_output "of Taskfile.yaml are in the lock" "check: without yq, a Taskfile with no optional include is not mentioned"
+rm -f "$BIN/yq"
 
 run_task tasklib:lock
 run_task tasklib:check
-expect_status ok "check: an optional include that is in the lock passes"
+expect_status ok "check: an optional include that is in the lock passes, an absent local one beside it"
 refute_output "optional" "check: a locked optional include is not mentioned"
 
 # A Taskfile with no optional include is loaded once.
