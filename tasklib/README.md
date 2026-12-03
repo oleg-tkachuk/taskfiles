@@ -117,7 +117,9 @@ optional local file that is absent, which is what `optional` is for, neither
 fails the check nor hides a module the lock lacks.
 
 Which includes are optional is read with `yq`, not matched as text: Task
-takes `yes`, `on`, a quoted key or an alias for `optional: true`. Without
+takes `yes`, `on`, a quoted key or an alias for `optional: true`, and honours
+the key when a merge key brings it in or the whole include is an alias.
+Without
 `yq` this one check is skipped, and `check` names each Taskfile it could not
 answer for.
 
