@@ -60,10 +60,13 @@ vars:
   # Which includes those are is yq's to say, not a pattern's: Task takes
   # `yes`, `on`, a quoted key, an alias and a value on the next line for
   # `optional: true`. So the key is looked for, whatever it holds, and one
-  # include at a time is rewritten to require it, named in $NAME.
+  # include at a time is rewritten to require it, named in $NAME. Anchors
+  # are resolved first: Task honours the key when it arrives by a merge key
+  # or the whole include is an alias, and an alias rewritten in place would
+  # change every include that shares it.
   _TL_OPTIONAL_KEY: optional
-  _TL_OPTIONAL_YQ: '.includes // {} | to_entries[] | select((.value | tag) == "!!map") | select(.value | has("optional")) | .key'
-  _TL_REQUIRE_YQ: '.includes[strenv(NAME)].optional = false'
+  _TL_OPTIONAL_YQ: 'explode(.) | .includes // {} | to_entries[] | select((.value | tag) == "!!map") | select(.value | has("optional")) | .key'
+  _TL_REQUIRE_YQ: 'explode(.) | .includes[strenv(NAME)].optional = false'
   _TL_UNCACHED: 'was not found in the cache'
   # A pin of this library, up to the ref; and the ref itself.
   _TL_PIN_RE: 'taskfiles\.git//[^?[:space:]''"]*\?ref='
@@ -217,7 +220,11 @@ tasks:
                 awk '{ print "    " $0 }' "$work/strict" >&2
               else
                 for name in $names; do
-                  NAME="$name" yq {{._TL_REQUIRE_YQ | q}} "$f" > "$work/required"
+                  if ! NAME="$name" yq {{._TL_REQUIRE_YQ | q}} "$f" > "$work/required" 2> "$work/strict"; then
+                    printf '%s tasklib · yq could not rewrite %s — whether its optional include %s is in the lock was not checked:\n' "{{._TL_WARN}}" "$f" "$name" >&2
+                    awk '{ print "    " $0 }' "$work/strict" >&2
+                    continue
+                  fi
                   if ! (cd "$dir" && task -v -t - --offline --remote-cache-dir "$cache" --color=false --list-all) < "$work/required" > "$work/strict" 2>&1 \
                     && UNCACHED={{._TL_UNCACHED | q}} awk 'index($0, ENVIRON["UNCACHED"]) { hit = 1 } END { exit !hit }' "$work/strict"; then
                     printf '%s tasklib · %s marks the include %s optional, and it is not in the lock — offline, Task skips it and says nothing:\n' "{{._TL_ERR}}" "$f" "$name" >&2

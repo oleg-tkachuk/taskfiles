@@ -25,7 +25,8 @@ lock_file() { printf '%s/git.fake.%s.checksum' "$LOCK" "$1"; }
 # writes that interleave leave it: it still starts as one, and names no file.
 # A module missing from the cache stops an offline load in Task's own words —
 # unless the include that pins it is optional, in any spelling Task takes for
-# true, when it is skipped without a word, as Task does from 3.55.0. `-t -`
+# true or by a merge key, when it is skipped without a word, as Task does
+# from 3.55.0. `-t -`
 # reads the Taskfile from stdin. A required include of absent.yaml stops the
 # load before the cache is reached, as a local file that is not there does.
 # Each faked call records whether git's GIT_DIR reached it.
@@ -66,7 +67,7 @@ if [ "$mode" = download ]; then
 fi
 for r in $refs; do
   if [ ! -f "$cache/remote/git.fake.$r.yaml" ]; then
-    if awk "/taskfiles[.]git.*optional: (true|yes)/ { hit = 1 } END { exit !hit }" "$file"; then continue; fi
+    if awk "/taskfiles[.]git/ && (/optional: (true|yes)/ || /<<: [*]/) { hit = 1 } END { exit !hit }" "$file"; then continue; fi
     printf "task: Taskfile \"https://example.invalid//m?ref=%s\" was not found in the cache. Remove the --offline flag\n" "$r" >&2
     exit 1
   fi
@@ -241,6 +242,15 @@ run_task tasklib:lock
 run_task tasklib:check
 expect_status ok "check: an optional include that is in the lock passes, an absent local one beside it"
 refute_output "optional" "check: a locked optional include is not mentioned"
+
+# Optional by a merge key: the include itself never spells the word.
+pinned api/Taskfile.yaml "$NEW"
+rm -rf "$CONSUMER/api/.task"
+printf "x-optional: &optional { optional: true }\nincludes:\n  merged: { <<: *optional, taskfile: '%s' }\n" "$PIN$NEW" >> "$CONSUMER/api/Taskfile.yaml"
+run_task tasklib:check
+expect_status fail "check: an include made optional by a merge key, and not in the lock, is refused"
+expect_output "api/Taskfile.yaml marks the include merged optional, and it is not in the lock" "check: names the include a merge key made optional"
+run_task tasklib:lock
 
 # A Taskfile with no optional include is loaded once.
 reset_calls
