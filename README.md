@@ -56,6 +56,7 @@ is another, split into three entry points by who runs the command.
   - [When a module's values are decided](#when-a-modules-values-are-decided)
   - [Task naming](#task-naming)
   - [A task you don't need](#a-task-you-dont-need)
+  - [A value for one machine](#a-value-for-one-machine)
   - [An empty value turns nothing off](#an-empty-value-turns-nothing-off)
   - [Include naming](#include-naming)
   - [Logging](#logging)
@@ -530,6 +531,43 @@ and the error names `each`, which is not the task anybody asked for:
 $ task ship:deploy
 task: Task "ship:each" does not exist
 ```
+
+### A value for one machine
+
+From 3.55 Task reads a `Taskfile.override.yml` beside the root Taskfile and
+lays it over that file: a local registry, a kube context, a task of your own,
+without an edit anybody else has to see. It is local by design, so keep it
+out of git:
+
+```gitignore
+[Tt]askfile.override.yml
+[Tt]askfile.override.yaml
+```
+
+What it does to a module, measured on 3.55.0:
+
+| In the override | What happens |
+|---|---|
+| a top-level var | it is the module's input, on every include — over the root's own `vars:` and over the `vars:` of the include |
+| a task of the root's, by name | replaces it |
+| a task of a module's, as `release:deploy` | no task loads at all: `Found multiple tasks (release:deploy)` |
+| an include the root already has | refused: `can't redefine include` — so not the way to move a pin or change an include's `vars:` |
+| an include the root does not have | added |
+
+So an override reaches a module through its inputs, and only there. That is
+enough to change what `release:deploy` publishes under, and Task does not say
+the file was read — not under `--verbose` either. `task --list-all --json`
+does: a task that came from it names it as its `location.taskfile`.
+
+Three things here do not see it. `task -t Taskfile.yaml` loads that file and
+nothing else, which is how `tasklib:check` and `tasklib:lock` load every
+Taskfile. A module an override includes is therefore read by no Taskfile they
+know: `check` calls its lock files left over and fails, and `lock` deletes
+them.
+`monorepo:doctor` reads the root Taskfile, so a component only the override
+includes is not in its report. And only the root has one — `monorepo:each`
+runs each component as a process of its own, which reads the override beside
+*that* component's Taskfile, not the root's.
 
 ### An empty value turns nothing off
 
