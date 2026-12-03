@@ -316,7 +316,7 @@ b (declares nothing)                          -> ./deploy/Dockerfile  (not ./Doc
 c (includes a different module entirely)      -> ./deploy/Dockerfile
 ```
 
-Measured on Task 3.53.1 and again on 3.54.0. Worse, with two components
+Measured on Task 3.53.1, and again on 3.54.0 and 3.55.0. Worse, with two components
 declaring different values and a third declaring none, which one wins is not
 stable: repeated runs of one unchanged task return both answers.
 
@@ -773,8 +773,8 @@ remote:
 ```
 
 The file is what Task reads, in the repository root and from every directory
-below it. A `TASK_OFFLINE=1` in the environment is not: measured on 3.54.0, a
-run under it downloads every include as if it were not there. `--offline` on
+below it. A `TASK_OFFLINE=1` in the environment is not: measured on 3.54.0
+and again on 3.55.0, a run under it downloads every include as if it were not there. `--offline` on
 the command line works, for one command.
 
 This is the setup to prefer, and not only for speed. Online, every `task`
