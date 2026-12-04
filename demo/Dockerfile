@@ -7,7 +7,7 @@ ARG GIT_COMMIT_HASH=unknown
 ARG BUILD_TIME=unknown
 RUN CGO_ENABLED=0 go build -trimpath -o /out/taskfiles-demo ./cmd/taskfiles-demo
 
-FROM alpine:3.24
+FROM alpine:3.25
 COPY --from=build /out/taskfiles-demo /usr/local/bin/taskfiles-demo
 ARG APP_VERSION=dev
 ARG GIT_COMMIT_HASH=unknown
