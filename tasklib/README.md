@@ -16,7 +16,7 @@ directory the include carries, so `dir: .` there is the whole repository.
 
 | Task | What it does |
 |---|---|
-| `bump` | Pin every Taskfile to VERSION, then refresh every lock (VERSION=v15.0.0) |
+| `bump` | Pin every Taskfile to TASKLIB_VERSION, a tag of the library, then refresh every lock (TASKLIB_VERSION=v15.0.0) |
 | `check` | Fail when the Taskfiles pin different refs, one does not load from its lock, or a lock holds more or less than its pin names |
 | `lock` | Download every Taskfile's remote includes again and replace its lock, dropping what no pin names |
 
@@ -24,7 +24,7 @@ directory the include carries, so `dir: .` there is the whole repository.
 
 | Var | Default | Meaning |
 |---|---|---|
-| `VERSION` | — | required by `bump`: the tag to pin |
+| `TASKLIB_VERSION` | — | required by `bump`: the tag to pin |
 | `TASKLIB_FILES` | every file git knows that is named like a Taskfile | list of the Taskfiles to act on |
 | `TASKLIB_CACHE_DIR` | `.task` | what Task takes as `--remote-cache-dir`, relative to each Taskfile's directory |
 | `TASKLIB_RETRIES` | `5` | attempts at one Taskfile's download |
@@ -38,7 +38,7 @@ an entry point of its own, from its own directory; name them in
 ## Moving to a new version
 
 ```console
-$ task tasklib:bump VERSION=v15.0.0
+$ task tasklib:bump TASKLIB_VERSION=v15.0.0
 ✔ ok    · tasklib · 3 Taskfile(s) pin v15.0.0
 ✔ ok    · tasklib · ./.task/remote locked
 ✔ ok    · tasklib · api/.task/remote locked
@@ -46,8 +46,25 @@ $ git add -A . && git commit -m 'build(tasks): bump taskfiles v14.3.2 → v15.0.
 ```
 
 `bump` rewrites the ref of every include of this library and of nothing else,
-then runs `lock`. A pin written in a YAML comment is an example, not a pin: it
-is neither rewritten nor counted by `check`. Run it while the old pin still loads: once a ref has been
+then runs `lock`. It first asks the repository each pin fetches from whether
+it has the tag, with `git ls-remote`, and changes no file when it does not:
+
+```console
+$ task tasklib:bump TASKLIB_VERSION=v15.9.9
+✖ fail  · tasklib · https://github.com/oleg-tkachuk/taskfiles.git has no tag v15.9.9 — no Taskfile was changed; TASKLIB_VERSION names a tag of the library, e.g. TASKLIB_VERSION=v15.0.0
+```
+
+The input is `TASKLIB_VERSION` and not `VERSION` because Task puts a
+Taskfile's own `vars:` above the command line's: a repository that keeps its
+build's version in a top-level `VERSION` would have every pin moved to that.
+`VERSION` was the input's name up to v15, and v16 no longer reads it. The
+`bump` that runs is the one the current pin serves, so the move onto v16 is
+still `task tasklib:bump VERSION=v16.0.0` — or the two steps by hand, where
+the repository has a `VERSION` of its own: edit each `?ref=`, then
+`task --yes --offline=false --download tasklib:lock`.
+
+A pin written in a YAML comment is an example, not a pin: it
+is neither rewritten nor counted by `check`. Run `bump` while the old pin still loads: once a ref has been
 edited by hand, that Taskfile is not trusted and `task tasklib:bump` cannot
 start. From there, the way back is the lock alone:
 
@@ -98,7 +115,7 @@ names them:
 
 ```console
 $ task tasklib:check
-✖ fail  · tasklib · the Taskfiles pin different refs — task tasklib:bump VERSION=<tag> moves them together:
+✖ fail  · tasklib · the Taskfiles pin different refs — task tasklib:bump TASKLIB_VERSION=<tag> moves them together:
     v14.3.1	api/Taskfile.yaml
     v14.3.2	Taskfile.yaml
 ```
