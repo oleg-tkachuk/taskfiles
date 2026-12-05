@@ -23,7 +23,7 @@ workspace — tasks then read `k8s:<task>`.
 | `doctor` | Check that the context, namespace and deployment this component declares resolve |
 | `images` | List the images the pods in `K8S_NAMESPACE` run, by workload (`IMAGES_SCOPE=cluster` for every namespace) |
 | `logs` | Tail the deployment's logs (Ctrl-C to stop) |
-| `port-forward` | Port-forward the deployment (PORT local, TARGET_PORT in the pod) |
+| `port-forward` | Port-forward the deployment (K8S_PORT local, K8S_TARGET_PORT in the pod) |
 | `rollout:wait` | Wait until the Deployment runs VERSION and has rolled out (VERSION=1.4.0) |
 | `restart` | Roll the deployment (no-op when the cluster, namespace or deployment is absent; `RESTART_UNREACHABLE=fail` makes an unreachable cluster an error) |
 | `status` | Show the deployment and its pods |
@@ -47,8 +47,8 @@ workspace — tasks then read `k8s:<task>`.
 | `ROLLOUT_SELECTOR` | — | label selector: `rollout:wait` then waits for every Deployment it matches, not `K8S_DEPLOYMENT_NAME` alone |
 | `ROLLOUT_MIN` | `1` | with `ROLLOUT_SELECTOR`: how many Deployments it has to match before the wait can end |
 | `HELM_UPGRADE_FLAGS` | — | extra flags for `upgrade` |
-| `PORT` | `8080` | local port for `port-forward` |
-| `TARGET_PORT` | `PORT` | pod-side port for `port-forward`, when it differs |
+| `K8S_PORT` | `8080` | local port for `port-forward` |
+| `K8S_TARGET_PORT` | `K8S_PORT` | pod-side port for `port-forward`, when it differs |
 | `LOG_TAIL` | `100` | line count for `logs` |
 | `IMAGES_SCOPE` | `namespace` | what `images` lists: `namespace`, `K8S_NAMESPACE` alone, or `cluster`, every namespace |
 
@@ -76,8 +76,8 @@ $ task k8s:restart
 ◉ start · core-api · k8s · roll deploy/core-api in acme
 ✔ ok    · core-api · k8s · rolled core-api
 
-$ task k8s:port-forward PORT=8080
-$ task k8s:port-forward PORT=8081 TARGET_PORT=80    # container listens on :80
+$ task k8s:port-forward K8S_PORT=8080
+$ task k8s:port-forward K8S_PORT=8081 K8S_TARGET_PORT=80    # container listens on :80
 $ task k8s:logs LOG_TAIL=500
 ```
 

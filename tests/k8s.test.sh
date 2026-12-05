@@ -248,6 +248,20 @@ reset_calls
 run_task go
 expect_call "-n jobs port-forward deploy/worker 8080:8080" "on the call: port-forward reaches the Deployment named"
 
+# PORT and TARGET_PORT, the names these inputs had, held by the consumer for
+# its own use — the port its service listens on, say: Task reads a Taskfile's
+# vars ahead of the command line's, and the ports forwarded were then those.
+printf 'vars:\n  PORT: 9090\n  TARGET_PORT: 9091\n' >> "$CONSUMER/Taskfile.yaml"
+reset_calls
+run_task k8s:port-forward
+expect_call "port-forward deploy/web 8080:8080" "port-forward: a consumer's own PORT and TARGET_PORT are not the ports forwarded"
+reset_calls
+run_task k8s:port-forward K8S_PORT=3000 K8S_TARGET_PORT=80
+expect_call "port-forward deploy/web 3000:80" "port-forward: forwards the ports K8S_PORT and K8S_TARGET_PORT name"
+reset_calls
+run_task k8s:port-forward K8S_PORT=3000
+expect_call "port-forward deploy/web 3000:3000" "port-forward: K8S_TARGET_PORT is K8S_PORT when not given"
+
 calling doctor '{ K8S_NAMESPACE: jobs, K8S_DEPLOYMENT_NAME: worker }'
 reset_calls
 run_task go
