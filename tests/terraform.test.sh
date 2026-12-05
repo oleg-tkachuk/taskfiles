@@ -223,11 +223,11 @@ if [ -e "$CONSUMER/$DESTROY_PLAN" ]; then fail "destroy:plan: an earlier plan su
 consumer tf terraform '{ TERRAFORM_DIR: infra }'
 
 # ─── destroy ─────────────────────────────────────────────────────────────────
-# Only the saved destruction is applied, and CONFIRM names what it destroys:
+# Only the saved destruction is applied, and TERRAFORM_CONFIRM names what it destroys:
 # the directory and the workspace selected in it, which is ambient state
 # nobody re-reads before typing a command.
 reset_calls
-run_task tf:destroy CONFIRM=infra:default
+run_task tf:destroy TERRAFORM_CONFIRM=infra:default
 expect_status fail "destroy: no saved plan is refused"
 expect_output "$DESTROY_PLAN does not exist" "destroy: names the plan it did not find"
 refute_call " apply " "destroy: nothing is destroyed without one"
@@ -235,7 +235,7 @@ refute_call " apply " "destroy: nothing is destroyed without one"
 # A plan apply could run is not a destruction somebody read.
 run_task tf:plan
 reset_calls
-run_task tf:destroy CONFIRM=infra:default
+run_task tf:destroy TERRAFORM_CONFIRM=infra:default
 expect_status fail "destroy: the plan saved for apply is not taken instead"
 refute_call " apply " "destroy: and nothing is applied"
 rm -f "$CONSUMER/$PLAN"
@@ -243,37 +243,50 @@ rm -f "$CONSUMER/$PLAN"
 run_task tf:destroy:plan
 reset_calls
 run_task tf:destroy
-expect_status fail "destroy: no CONFIRM is refused"
+expect_status fail "destroy: no TERRAFORM_CONFIRM is refused"
 refute_call "terraform" "destroy: nothing runs without one"
 
+# CONFIRM, the name this input had, held by the consumer for its own use:
+# Task reads a Taskfile's vars ahead of the command line's, and it then
+# confirmed a destruction nobody confirmed.
+printf 'vars:\n  CONFIRM: infra:default\n' >> "$CONSUMER/Taskfile.yaml"
 reset_calls
-run_task tf:destroy CONFIRM=infra:prod
-expect_status fail "destroy: CONFIRM naming another workspace is refused"
-expect_output "CONFIRM does not name" "destroy: says so"
-refute_call " apply " "destroy: nothing is destroyed on a refused CONFIRM"
+run_task tf:destroy
+expect_status fail "destroy: a consumer's own CONFIRM confirms nothing"
+refute_call " apply " "destroy: and nothing is destroyed on it"
+run_task tf:destroy CONFIRM=infra:default
+expect_status fail "destroy: CONFIRM is not its input"
+refute_call " apply " "destroy: and it destroys nothing"
+consumer tf terraform '{ TERRAFORM_DIR: infra }'
 
 reset_calls
-run_task tf:destroy CONFIRM=other:default
-expect_status fail "destroy: CONFIRM naming another directory is refused"
+run_task tf:destroy TERRAFORM_CONFIRM=infra:prod
+expect_status fail "destroy: TERRAFORM_CONFIRM naming another workspace is refused"
+expect_output "TERRAFORM_CONFIRM does not name" "destroy: says so"
+refute_call " apply " "destroy: nothing is destroyed on a refused TERRAFORM_CONFIRM"
+
+reset_calls
+run_task tf:destroy TERRAFORM_CONFIRM=other:default
+expect_status fail "destroy: TERRAFORM_CONFIRM naming another directory is refused"
 refute_call " apply " "destroy: nothing is destroyed on it"
 if [ -e "$CONSUMER/$DESTROY_PLAN" ]; then pass "destroy: the plan is kept when nothing was applied"; else fail "destroy: the plan was removed though nothing was applied"; fi
 
 reset_calls
-run_task tf:destroy CONFIRM=infra:default
-expect_status ok "destroy: CONFIRM naming the directory and its workspace passes"
+run_task tf:destroy TERRAFORM_CONFIRM=infra:default
+expect_status ok "destroy: TERRAFORM_CONFIRM naming the directory and its workspace passes"
 expect_call "terraform -chdir=infra apply -input=false .terraform/tfplan.destroy" "destroy: applies the saved destruction and nothing else"
 refute_call " plan " "destroy: makes no plan of its own"
 refute_call "auto-approve" "destroy: never through auto-approve"
 if [ -e "$CONSUMER/$DESTROY_PLAN" ]; then fail "destroy: its plan was left behind"; else pass "destroy: an applied plan is removed"; fi
 
 run_task tf:destroy:plan
-FAKE_WORKSPACE=prod run_task tf:destroy CONFIRM=infra:default
+FAKE_WORKSPACE=prod run_task tf:destroy TERRAFORM_CONFIRM=infra:default
 expect_status fail "destroy: the workspace is the one the CLI reports, not the default one"
-FAKE_WORKSPACE=prod run_task tf:destroy CONFIRM=infra:prod
-expect_status ok "destroy: and CONFIRM naming that one passes"
+FAKE_WORKSPACE=prod run_task tf:destroy TERRAFORM_CONFIRM=infra:prod
+expect_status ok "destroy: and TERRAFORM_CONFIRM naming that one passes"
 
 run_task tf:destroy:plan
-FAKE_APPLY=1 run_task tf:destroy CONFIRM=infra:default
+FAKE_APPLY=1 run_task tf:destroy TERRAFORM_CONFIRM=infra:default
 expect_status fail "destroy: a failed apply fails"
 if [ -e "$CONSUMER/$DESTROY_PLAN" ]; then fail "destroy: a plan that failed to apply was left behind"; else pass "destroy: a plan that failed to apply is removed"; fi
 

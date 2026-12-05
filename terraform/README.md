@@ -28,7 +28,7 @@ component's directory. Tasks then read `terraform:<task>`.
 | `plan` | Plan the changes and save the plan for `apply`; changes nothing |
 | `apply` | Apply the plan `plan` saved, and nothing else — asks first |
 | `destroy:plan` | Plan the destruction of everything `TERRAFORM_DIR` manages and save it for `destroy`; changes nothing |
-| `destroy` | Apply the destruction `destroy:plan` saved, and nothing else — needs `CONFIRM`, asks first |
+| `destroy` | Apply the destruction `destroy:plan` saved, and nothing else — needs `TERRAFORM_CONFIRM`, asks first |
 
 ## Inputs
 
@@ -39,7 +39,7 @@ component's directory. Tasks then read `terraform:<task>`.
 | `TERRAFORM_PLATFORMS` | `["linux_amd64", "darwin_arm64"]` | List of platforms the lock file must hold checksums for |
 | `TERRAFORM_PLAN_FLAGS` | — | Extra flags for every plan made here: a `-var-file`, a `-target` |
 | `TERRAFORM_PLAN_FILE` | `.terraform/tfplan` | Where `plan` saves and `apply` reads, relative to `TERRAFORM_DIR`; `destroy:plan` and `destroy` use the same name with `.destroy` appended |
-| `CONFIRM` | — | Required by `destroy`: `<TERRAFORM_DIR>:<workspace>` |
+| `TERRAFORM_CONFIRM` | — | Required by `destroy`: `<TERRAFORM_DIR>:<workspace>` |
 
 Pass them at the include's own `vars:` — see
 [Variable scoping](../README.md#variable-scoping).
@@ -103,7 +103,7 @@ in one pipeline job and apply in another, pass that file between them.
 
 ```console
 $ task terraform:destroy:plan                    # saves the destruction and shows it
-$ task terraform:destroy CONFIRM=infra:default   # applies that file
+$ task terraform:destroy TERRAFORM_CONFIRM=infra:default   # applies that file
 ```
 
 The same two steps, for the same reason: `destroy` makes no plan of its own,
@@ -111,7 +111,7 @@ so the list of what goes is on screen before the question is asked, not after
 it is answered. The destruction is saved under a name of its own —
 `apply` never picks it up, and `destroy` never runs a plan made for `apply`.
 
-`CONFIRM` must name the directory and the workspace selected in it. The
-prompt guards against not meaning it; `CONFIRM` guards against meaning it in
+`TERRAFORM_CONFIRM` must name the directory and the workspace selected in it. The
+prompt guards against not meaning it; `TERRAFORM_CONFIRM` guards against meaning it in
 the wrong workspace, which is ambient state nobody re-reads before typing a
 command.

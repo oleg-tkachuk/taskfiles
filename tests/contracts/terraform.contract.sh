@@ -94,7 +94,7 @@ for cli in terraform tofu; do
   expect_output "stale" "$cli apply: which still says the plan is stale"
 
   # ─── destroy:plan, destroy ────────────────────────────────────────────────
-  run_task tf:destroy CONFIRM="$dir:default"
+  run_task tf:destroy TERRAFORM_CONFIRM="$dir:default"
   expect_status fail "$cli destroy: no saved destruction is refused"
 
   run_task tf:destroy:plan
@@ -105,13 +105,13 @@ for cli in terraform tofu; do
   run_task tf:apply
   expect_status fail "$cli destroy:plan: and leaves nothing for apply to run"
 
-  run_task tf:destroy CONFIRM="$dir:other"
-  expect_status fail "$cli destroy: CONFIRM naming another workspace is refused"
+  run_task tf:destroy TERRAFORM_CONFIRM="$dir:other"
+  expect_status fail "$cli destroy: TERRAFORM_CONFIRM naming another workspace is refused"
   run_task tf:drift
   expect_status ok "$cli destroy: and nothing was destroyed"
 
-  run_task tf:destroy CONFIRM="$dir:default"
-  expect_status ok "$cli destroy: CONFIRM naming the directory and the CLI's own workspace name passes"
+  run_task tf:destroy TERRAFORM_CONFIRM="$dir:default"
+  expect_status ok "$cli destroy: TERRAFORM_CONFIRM naming the directory and the CLI's own workspace name passes"
   run_task tf:drift
   expect_status fail "$cli destroy: everything it managed is gone"
   expect_output "differs from" "$cli destroy: so the configuration differs from the state again"
