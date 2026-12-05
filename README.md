@@ -464,6 +464,13 @@ that reads a *different* name is fixed at whatever that name held, while one
 that reads its own sees a value given on the command line. Write inputs that
 way in a consumer and `task deploy REGISTRY=other` works.
 
+The same order is why an input a module takes on the command line carries the
+module's name — `PULUMI_STACK`, `NOMAD_JOB`, `HELM_CONFIRM`, `TASKLIB_VERSION`
+— and not the short one. A top-level `STACK: prod` a consumer keeps for its
+own tasks is read ahead of `STACK=dev` on the command line, by the module as
+much as by the consumer, and the module would act on `prod` with nothing
+saying so.
+
 ### Task naming
 
 Public tasks are the plain verb for the work (`build`, `test`,
@@ -755,7 +762,7 @@ no prompt.
 every lock, the stale files — and holds a repository to it afterwards:
 
 ```console
-$ task tasklib:bump VERSION=v15.0.0
+$ task tasklib:bump TASKLIB_VERSION=v15.0.0
 $ task tasklib:check
 ```
 
