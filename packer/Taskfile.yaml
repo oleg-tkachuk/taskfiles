@@ -2,7 +2,7 @@ version: "3"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # packer — the gates of one Packer template: formatting and validity; and
-# building it only once it is valid, with every name in ONLY and EXCEPT held
+# building it only once it is valid, with every name in PACKER_ONLY and PACKER_EXCEPT held
 # to something the template has.
 #
 #   includes:
@@ -11,8 +11,8 @@ version: "3"
 #       dir: .
 #       vars: { PACKER_DIR: images }
 #
-#   task packer:build ONLY=base.amazon-ebs.web
-#   task packer:build EXCEPT=base.amazon-ebs.legacy
+#   task packer:build PACKER_ONLY=base.amazon-ebs.web
+#   task packer:build PACKER_EXCEPT=base.amazon-ebs.legacy
 #
 # One include is one template: one directory of .pkr.hcl files. A repository
 # with several includes this once per template.
@@ -44,12 +44,12 @@ version: "3"
 #
 # And on the call itself:
 #
-#   ONLY                build names, separated by spaces, to narrow validate
+#   PACKER_ONLY         build names, separated by spaces, to narrow validate
 #                       and build to; each has to match a build
-#   EXCEPT              names of builds and post-processors, separated by
+#   PACKER_EXCEPT       names of builds and post-processors, separated by
 #                       spaces, to leave out of validate and build; each has
-#                       to match one, among the builds ONLY names if there is
-#                       an ONLY
+#                       to match one, among the builds PACKER_ONLY names if there is
+#                       a PACKER_ONLY
 # ─────────────────────────────────────────────────────────────────────────────
 # shell-verbatim: _PK_SH _PK_VAR_FLAGS _PK_BUILD_FLAGS _PK_INIT_FLAGS PACKER_VAR_FLAGS PACKER_BUILD_FLAGS PACKER_INIT_FLAGS
 
@@ -146,8 +146,8 @@ tasks:
           packer inspect .
 
   validate:
-    desc: "Validate the template, or the builds ONLY and EXCEPT leave; changes nothing"
-    # With an ONLY or an EXCEPT, the CLI is asked twice. Once for the
+    desc: "Validate the template, or the builds PACKER_ONLY and PACKER_EXCEPT leave; changes nothing"
+    # With a PACKER_ONLY or a PACKER_EXCEPT, the CLI is asked twice. Once for the
     # template: its output is read for the warning a name matching nothing
     # gets. Then about a name nothing has: a CLI that does not give that
     # warning there would not have given it for a mistyped name either, and
@@ -158,7 +158,7 @@ tasks:
           set -eu
           {{._PK_SH}}
           cd {{._PK_DIR | q}}
-          pk_select {{.ONLY | default "" | q}} {{.EXCEPT | default "" | q}}
+          pk_select {{.PACKER_ONLY | default "" | q}} {{.PACKER_EXCEPT | default "" | q}}
           out=$(mktemp)
           trap 'rm -f "$out"' EXIT
           status=0
@@ -169,46 +169,46 @@ tasks:
             exit 1
           fi
           if [ -n "$only" ] && pk_unmatched {{._PK_UNMATCHED_ONLY | q}} "$out"; then
-            printf '%s packer · a name in ONLY (%s) matches no build — the CLI would build the rest and exit 0. The output above lists the builds there are.\n' "{{._PK_ERR}}" "$only" >&2
+            printf '%s packer · a name in PACKER_ONLY (%s) matches no build — the CLI would build the rest and exit 0. The output above lists the builds there are.\n' "{{._PK_ERR}}" "$only" >&2
             exit 1
           fi
           if [ -n "$except" ] && pk_unmatched {{._PK_UNMATCHED_EXCEPT | q}} "$out"; then
-            printf '%s packer · a name in EXCEPT (%s) matches nothing — the CLI would build what it was to leave out and exit 0. It has to match a build or a post-processor, among the builds ONLY names if there is one.\n' "{{._PK_ERR}}" "$except" >&2
+            printf '%s packer · a name in PACKER_EXCEPT (%s) matches nothing — the CLI would build what it was to leave out and exit 0. It has to match a build or a post-processor, among the builds PACKER_ONLY names if there is one.\n' "{{._PK_ERR}}" "$except" >&2
             exit 1
           fi
           if [ -n "$only$except" ]; then
             packer validate {{._PK_VAR_FLAGS}} ${only:+-only={{._PK_NO_SUCH_BUILD | q}}} ${except:+-except={{._PK_NO_SUCH_BUILD | q}}} . > "$out" 2>&1 || true
             if [ -n "$only" ] && ! pk_unmatched {{._PK_UNMATCHED_ONLY | q}} "$out"; then
               cat "$out" >&2
-              printf '%s packer · this packer does not say when a name in -only matches no build — asked about %s, it said the above. ONLY cannot be held to the builds there are.\n' "{{._PK_ERR}}" {{._PK_NO_SUCH_BUILD | q}} >&2
+              printf '%s packer · this packer does not say when a name in -only matches no build — asked about %s, it said the above. PACKER_ONLY cannot be held to the builds there are.\n' "{{._PK_ERR}}" {{._PK_NO_SUCH_BUILD | q}} >&2
               exit 1
             fi
             if [ -n "$except" ] && ! pk_unmatched {{._PK_UNMATCHED_EXCEPT | q}} "$out"; then
               cat "$out" >&2
-              printf '%s packer · this packer does not say when a name in -except matches nothing — asked about %s, it said the above. EXCEPT cannot be held to what there is to leave out.\n' "{{._PK_ERR}}" {{._PK_NO_SUCH_BUILD | q}} >&2
+              printf '%s packer · this packer does not say when a name in -except matches nothing — asked about %s, it said the above. PACKER_EXCEPT cannot be held to what there is to leave out.\n' "{{._PK_ERR}}" {{._PK_NO_SUCH_BUILD | q}} >&2
               exit 1
             fi
           fi
           printf '%s packer · the template in %s is valid\n' "{{._PK_OK}}" {{._PK_DIR | q}}
 
   build:
-    desc: "Build the template, or the builds ONLY and EXCEPT leave, once it is valid — asks first"
+    desc: "Build the template, or the builds PACKER_ONLY and PACKER_EXCEPT leave, once it is valid — asks first"
     # Task runs a task's deps, then asks its prompt: the template is validated,
-    # and ONLY and EXCEPT held to what it has, before the question. Nothing is saved in
+    # and PACKER_ONLY and PACKER_EXCEPT held to what it has, before the question. Nothing is saved in
     # between — the build reads the template again.
     #
     # A build that fails does not undo the others: the builds that finished
     # keep their artifacts, and the CLI's exit code is 1 for the lot.
     deps:
       - task: validate
-        vars: { ONLY: "{{.ONLY}}", EXCEPT: "{{.EXCEPT}}" }
-    prompt: "Build {{if .ONLY}}{{.ONLY}}{{else}}every build{{end}}{{if .EXCEPT}}, leaving out {{.EXCEPT}},{{end}} of the template in {{._PK_DIR}}, validated above. Continue?"
+        vars: { PACKER_ONLY: "{{.PACKER_ONLY}}", PACKER_EXCEPT: "{{.PACKER_EXCEPT}}" }
+    prompt: "Build {{if .PACKER_ONLY}}{{.PACKER_ONLY}}{{else}}every build{{end}}{{if .PACKER_EXCEPT}}, leaving out {{.PACKER_EXCEPT}},{{end}} of the template in {{._PK_DIR}}, validated above. Continue?"
     cmds:
       - cmd: |
           set -eu
           {{._PK_SH}}
           cd {{._PK_DIR | q}}
-          pk_select {{.ONLY | default "" | q}} {{.EXCEPT | default "" | q}}
+          pk_select {{.PACKER_ONLY | default "" | q}} {{.PACKER_EXCEPT | default "" | q}}
           status=0
           packer build {{._PK_VAR_FLAGS}} {{._PK_BUILD_FLAGS}} ${only:+"-only=$only"} ${except:+"-except=$except"} . || status=$?
           if [ "$status" != 0 ]; then
