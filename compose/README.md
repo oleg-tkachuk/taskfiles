@@ -18,7 +18,7 @@ workspace — tasks then read `compose:<task>`.
 |---|---|
 | `build` | Rebuild the images the stack is composed of, then start it |
 | `down` | Stop the stack. Volumes are preserved. |
-| `logs` | Tail the stack's logs (SERVICE=... for one of them) |
+| `logs` | Tail the stack's logs (COMPOSE_SERVICE=... for one of them) |
 | `ps` | Show what is running |
 | `reset` | Stop the stack and DELETE its volumes — local data is lost |
 | `up` | Start the stack and wait until every service is healthy |
@@ -29,7 +29,7 @@ workspace — tasks then read `compose:<task>`.
 |---|---|---|
 | `COMPOSE_FILE` | `docker-compose.yaml` | the stack definition every task acts on |
 | `PROJECT_NAME` | `stack` | the label in every log line |
-| `SERVICE` | — | narrow `logs` to one service |
+| `COMPOSE_SERVICE` | — | narrow `logs` to one service |
 | `LOG_TAIL` | `200` | backlog for `logs` |
 | `COMPOSE_ENGINE` | `docker compose` | e.g. `podman compose` |
 
@@ -48,7 +48,7 @@ $ task compose:up
 ◉ start · acme · compose · up (docker-compose.dev.yaml)
 ✔ ok    · acme · compose · stack healthy
 
-$ task compose:logs SERVICE=postgres
+$ task compose:logs COMPOSE_SERVICE=postgres
 $ task compose:reset          # asks first: this deletes the volumes
 ```
 
