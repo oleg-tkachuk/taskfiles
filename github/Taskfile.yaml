@@ -16,8 +16,8 @@ version: "3"
 #   GH_REPO      owner/name           (default: the origin remote)
 #   GH_BRANCH    protected branch     (default: main)
 #   GH_REMOTE    git remote to push   (default: origin)
-#   REF          what to push         (default: HEAD)
-#   REASON       required: why the branch is being rewritten
+#   GH_REF       what to push         (default: HEAD)
+#   GH_REASON    required: why the branch is being rewritten
 #
 # ── Why this module exists ───────────────────────────────────────────────────
 # A protected `main` with `enforce_admins` on refuses EVERY direct ref update,
@@ -55,23 +55,23 @@ tasks:
   force-push:
     desc: "Force-push a protected branch: drop enforce_admins, push, restore it"
     summary: |
-      REASON is required and is not decoration — it is what the next reader
+      GH_REASON is required and is not decoration — it is what the next reader
       sees when they ask why protection was off for ninety seconds.
 
-        task github:force-push REASON="drop the secret from 3 published commits"
+        task github:force-push GH_REASON="drop the secret from 3 published commits"
 
-      REF defaults to HEAD. The flag is restored even when the push fails.
+      GH_REF defaults to HEAD. The flag is restored even when the push fails.
     vars:
       _GH_REPO:
         sh: '{{if .GH_REPO}}echo {{.GH_REPO | q}}{{else}}gh repo view --json nameWithOwner -q .nameWithOwner{{end}}'
       _GH_BRANCH: '{{.GH_BRANCH | default "main"}}'
       _GH_REMOTE: '{{.GH_REMOTE | default "origin"}}'
-      REF: '{{.REF | default "HEAD"}}'
+      GH_REF: '{{.GH_REF | default "HEAD"}}'
     preconditions:
       - sh: command -v gh >/dev/null
         msg: "gh is not installed — https://cli.github.com"
-      - sh: '{{if .REASON}}true{{else}}false{{end}}'
-        msg: "REASON is required: task github:force-push REASON=\"…\""
+      - sh: '{{if .GH_REASON}}true{{else}}false{{end}}'
+        msg: "GH_REASON is required: task github:force-push GH_REASON=\"…\""
     cmds:
       - cmd: |-
           set -eu
@@ -126,9 +126,9 @@ tasks:
           }
           trap restore EXIT
 
-          printf '%s github · lifting enforce_admins on %s@%s — %s\n' "{{._GH_WARN}}" "$repo" "$branch" {{.REASON | q}}
+          printf '%s github · lifting enforce_admins on %s@%s — %s\n' "{{._GH_WARN}}" "$repo" "$branch" {{.GH_REASON | q}}
           gh api -X DELETE "$api" >/dev/null
           pushed=0
-          git push --force-with-lease "$remote" {{.REF | q}}:"$branch" || pushed=$?
+          git push --force-with-lease "$remote" {{.GH_REF | q}}:"$branch" || pushed=$?
           restore || exit 1
           exit "$pushed"
