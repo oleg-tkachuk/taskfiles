@@ -51,7 +51,7 @@ workspace — tasks then read `security:<task>`.
 | `GOLANGCI_LINT_MODFILE` | — | a `go.mod` that pins golangci-lint alone, when it is kept apart from the other tools; relative to the include's directory |
 | `GO_TOOLS_PINNED` | `0` | `1`: a Go tool no `tool` directive pins is not there, and `PATH` is never asked |
 | `GOVULNCHECK_IGNORE` | — | list of the vulnerability IDs `vuln` passes over in every module, as govulncheck prints them; one no module reports any longer fails the task |
-| `BASE` | `main` | branch the new-findings and breaking gates compare against |
+| `SECURITY_BASE` | `main` | branch the new-findings and breaking gates compare against |
 
 Every tool takes a FLAGS input, appended rather than replacing the invocation:
 the flags that make a task a gate — trivy's `--exit-code 1`, the base
@@ -67,7 +67,7 @@ includes:
     dir: .
     vars:
       GO_MODULES: ["backend/api", "backend/worker"]
-      BASE: develop
+      SECURITY_BASE: develop
 ```
 
 ```console
@@ -158,7 +158,7 @@ to skip. The rest still print. Tighten with
 ## Why lint is new-findings-only
 
 Whole-repo mode on a codebase with years of accumulated findings is a permanently
-red gate that everyone learns to ignore. `--new-from-merge-base=$BASE` is a gate
+red gate that everyone learns to ignore. `--new-from-merge-base=$SECURITY_BASE` is a gate
 that can actually stay green. The full audit is still one command away:
 `golangci-lint run ./...`.
 

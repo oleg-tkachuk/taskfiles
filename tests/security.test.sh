@@ -43,6 +43,18 @@ refute_run govulncheck "vuln: PATH's govulncheck is passed over for the pinned o
 reset_calls
 only_shims security:lint
 expect_call "go|tool|golangci-lint|run|--new-from-merge-base=main|./...|" "lint: a pinned golangci-lint runs through go tool"
+
+# BASE, the name this input had, held by the consumer for its own use: it is
+# not the branch the gate compares against.
+cp "$CONSUMER/Taskfile.yaml" "$WORK/held-Taskfile.yaml"
+printf 'vars:\n  BASE: v1.0.0\n' >> "$CONSUMER/Taskfile.yaml"
+reset_calls
+only_shims security:lint
+expect_call "--new-from-merge-base=main|" "lint: a consumer's own BASE is not what it compares against"
+reset_calls
+only_shims security:lint SECURITY_BASE=develop
+expect_call "--new-from-merge-base=develop|" "lint: compares against the branch SECURITY_BASE names"
+cp "$WORK/held-Taskfile.yaml" "$CONSUMER/Taskfile.yaml"
 reset_calls
 only_shims security:gosec
 expect_call "go|tool|gosec|./...|" "gosec: a pinned gosec runs through go tool"
