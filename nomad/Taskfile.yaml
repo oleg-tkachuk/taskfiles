@@ -11,7 +11,7 @@ version: "3"
 #       dir: .
 #       vars: { NOMAD_DIR: jobs }
 #
-#   task nomad:plan FILE=web.nomad.hcl
+#   task nomad:plan NOMAD_FILE=web.nomad.hcl
 #
 # `apply` submits the job `plan` rendered and saved, with the modify index the
 # plan was made against: the server refuses it once the job has changed, so
@@ -44,10 +44,10 @@ version: "3"
 #
 # And on the call itself:
 #
-#   FILE              a job file, relative to NOMAD_DIR: required by plan and
+#   NOMAD_FILE        a job file, relative to NOMAD_DIR: required by plan and
 #                     apply; validate takes every job file without one
-#   JOB               required by stop and stop:plan: the job's ID, whole
-#   CONFIRM           required by stop: the job's ID again
+#   NOMAD_JOB         required by stop and stop:plan: the job's ID, whole
+#   NOMAD_CONFIRM     required by stop: the job's ID again
 # ─────────────────────────────────────────────────────────────────────────────
 # shell-verbatim: _NM_SH _NM_JOB_FLAGS _NM_RUN_FLAGS _NM_STOP_FLAGS NOMAD_JOB_FLAGS NOMAD_RUN_FLAGS NOMAD_STOP_FLAGS
 
@@ -151,7 +151,7 @@ vars:
     nm_saved() {
       case "/$1/" in
         */../*)
-          printf '%s nomad · FILE is %s, which is outside %s — name a job file under NOMAD_DIR\n' "{{._NM_ERR}}" "$1" {{._NM_DIR | q}} >&2
+          printf '%s nomad · NOMAD_FILE is %s, which is outside %s — name a job file under NOMAD_DIR\n' "{{._NM_ERR}}" "$1" {{._NM_DIR | q}} >&2
           return 1 ;;
       esac
       saved={{._NM_PLAN_DIR | q}}/$1{{._NM_JOB_SUFFIX | q}}
@@ -200,14 +200,14 @@ tasks:
           printf '%s nomad · every file under %s is formatted\n' "{{._NM_OK}}" {{._NM_DIR | q}}
 
   validate:
-    desc: "Validate FILE, or every job file under NOMAD_DIR"
+    desc: "Validate NOMAD_FILE, or every job file under NOMAD_DIR"
     # Where the CLI finds no agent it validates the job itself and says that
     # driver configuration went unchecked: enough for a gate, and the one task
     # here that needs no cluster. Every file is validated before any failure
     # is reported, so one run lists them all.
     preconditions:
-      - sh: 'test -z {{.FILE | default "" | q}} || test -f {{._NM_DIR | q}}/{{.FILE | default "" | q}}'
-        msg: "FILE is {{.FILE}}, which is not a file under {{._NM_DIR}}"
+      - sh: 'test -z {{.NOMAD_FILE | default "" | q}} || test -f {{._NM_DIR | q}}/{{.NOMAD_FILE | default "" | q}}'
+        msg: "NOMAD_FILE is {{.NOMAD_FILE}}, which is not a file under {{._NM_DIR}}"
     cmds:
       - task: _ready
       - cmd: |
@@ -215,8 +215,8 @@ tasks:
           cd {{._NM_DIR | q}}
           files=$(mktemp)
           trap 'rm -f "$files"' EXIT
-          if [ -n {{.FILE | default "" | q}} ]; then
-            printf '%s\n' {{.FILE | default "" | q}} > "$files"
+          if [ -n {{.NOMAD_FILE | default "" | q}} ]; then
+            printf '%s\n' {{.NOMAD_FILE | default "" | q}} > "$files"
           else
             find . -type f \( -name {{._NM_JOB_FILES | q}} -o -name {{._NM_JOB_FILES_SHORT | q}} \) | sort > "$files"
           fi
@@ -235,7 +235,7 @@ tasks:
           printf '%s nomad · every job validated under %s is valid\n' "{{._NM_OK}}" {{._NM_DIR | q}}
 
   plan:
-    desc: "Plan FILE against the cluster and save the plan for apply; changes nothing"
+    desc: "Plan NOMAD_FILE against the cluster and save the plan for apply; changes nothing"
     # The job is rendered once, and that rendering is what is planned, saved
     # and later submitted: a variable or a file that changes afterwards does
     # not reach the cluster unread.
@@ -247,7 +247,7 @@ tasks:
     # The last plan goes first: left in place by a plan that failed, it would
     # be submitted as if it were this one.
     requires:
-      vars: [FILE]
+      vars: [NOMAD_FILE]
     cmds:
       - task: _ready
       - task: _cluster
@@ -255,14 +255,14 @@ tasks:
           set -eu
           {{._NM_SH}}
           cd {{._NM_DIR | q}}
-          nm_saved {{.FILE | q}}
+          nm_saved {{.NOMAD_FILE | q}}
           rm -f "$saved" "$index"
           mkdir -p "$(dirname "$saved")"
           ignore={{._NM_PLAN_DIR | q}}/{{._NM_IGNORE_NAME | q}}
           [ -f "$ignore" ] || printf '%s\n' {{._NM_IGNORE_ALL | q}} > "$ignore"
-          nomad job run -output {{._NM_JOB_FLAGS}} {{.FILE | q}} > "$saved" || {
+          nomad job run -output {{._NM_JOB_FLAGS}} {{.NOMAD_FILE | q}} > "$saved" || {
             rm -f "$saved"
-            printf '%s nomad · %s could not be rendered — the output above says why\n' "{{._NM_ERR}}" {{.FILE | q}} >&2
+            printf '%s nomad · %s could not be rendered — the output above says why\n' "{{._NM_ERR}}" {{.NOMAD_FILE | q}} >&2
             exit 1
           }
           status=0
@@ -281,28 +281,28 @@ tasks:
             0 | 1) ;;
             *)
               rm -f "$saved"
-              printf '%s nomad · the plan of %s did not complete (exit %s) — nothing is saved\n' "{{._NM_ERR}}" {{.FILE | q}} "$status" >&2
+              printf '%s nomad · the plan of %s did not complete (exit %s) — nothing is saved\n' "{{._NM_ERR}}" {{.NOMAD_FILE | q}} "$status" >&2
               exit 1 ;;
           esac
           case "$at" in
             '' | *[!0-9]*)
               rm -f "$saved"
-              printf '%s nomad · the plan of %s gave no modify index to hold the submission to — nothing is saved\n' "{{._NM_ERR}}" {{.FILE | q}} >&2
+              printf '%s nomad · the plan of %s gave no modify index to hold the submission to — nothing is saved\n' "{{._NM_ERR}}" {{.NOMAD_FILE | q}} >&2
               exit 1 ;;
           esac
           printf '%s\n' "$at" "$NOMAD_ADDR" "${NOMAD_NAMESPACE:-}" "${NOMAD_REGION:-}" > "$index"
           printf '%s nomad · plan saved to %s — read it before anything submits it; it holds while the job stays at modify index %s\n' "{{._NM_OK}}" {{._NM_DIR | q}}/"$saved" "$at"
 
   apply:
-    desc: "Submit the plan that plan saved for FILE, and nothing else"
+    desc: "Submit the plan that plan saved for NOMAD_FILE, and nothing else"
     # No job file is read here: the only thing this submits is the rendering
     # somebody could read first, and only to the address, namespace and region
     # it was planned against — an index means nothing anywhere else. Submitted
     # or refused, the plan is spent: the job has moved past it, or the server
     # has said it is behind.
     requires:
-      vars: [FILE]
-    prompt: "Submit the saved plan of {{.FILE}} in {{._NM_DIR}} to the cluster NOMAD_ADDR names. Continue?"
+      vars: [NOMAD_FILE]
+    prompt: "Submit the saved plan of {{.NOMAD_FILE}} in {{._NM_DIR}} to the cluster NOMAD_ADDR names. Continue?"
     cmds:
       - task: _ready
       - task: _cluster
@@ -310,27 +310,27 @@ tasks:
           set -eu
           {{._NM_SH}}
           cd {{._NM_DIR | q}}
-          nm_saved {{.FILE | q}}
+          nm_saved {{.NOMAD_FILE | q}}
           if [ ! -f "$saved" ] || [ ! -f "$index" ]; then
-            printf '%s nomad · %s has no saved plan — the plan task saves it\n' "{{._NM_ERR}}" {{.FILE | q}} >&2
+            printf '%s nomad · %s has no saved plan — the plan task saves it\n' "{{._NM_ERR}}" {{.NOMAD_FILE | q}} >&2
             exit 1
           fi
           { IFS= read -r at; IFS= read -r addr; IFS= read -r namespace; IFS= read -r region; } < "$index"
           if [ "$addr" != "$NOMAD_ADDR" ] || [ "$namespace" != "${NOMAD_NAMESPACE:-}" ] || [ "$region" != "${NOMAD_REGION:-}" ]; then
             printf '%s nomad · the plan of %s was made against %s (namespace "%s", region "%s"), and this would submit it to %s (namespace "%s", region "%s") — plan again there\n' \
-              "{{._NM_ERR}}" {{.FILE | q}} "$addr" "$namespace" "$region" "$NOMAD_ADDR" "${NOMAD_NAMESPACE:-}" "${NOMAD_REGION:-}" >&2
+              "{{._NM_ERR}}" {{.NOMAD_FILE | q}} "$addr" "$namespace" "$region" "$NOMAD_ADDR" "${NOMAD_NAMESPACE:-}" "${NOMAD_REGION:-}" >&2
             exit 1
           fi
           status=0
           nomad job run -json -check-index "$at" {{._NM_RUN_FLAGS}} "$saved" || status=$?
           rm -f "$saved" "$index"
           case "$status" in
-            0) printf '%s nomad · submitted the saved plan of %s\n' "{{._NM_OK}}" {{.FILE | q}} ;;
+            0) printf '%s nomad · submitted the saved plan of %s\n' "{{._NM_OK}}" {{.NOMAD_FILE | q}} ;;
             {{._NM_UNPLACED | q}})
-              printf '%s nomad · %s was submitted and could not be placed — the output above says why\n' "{{._NM_ERR}}" {{.FILE | q}} >&2
+              printf '%s nomad · %s was submitted and could not be placed — the output above says why\n' "{{._NM_ERR}}" {{.NOMAD_FILE | q}} >&2
               exit 1 ;;
             *)
-              printf '%s nomad · %s was not submitted (exit %s) — a job that moved on since the plan needs a new one\n' "{{._NM_ERR}}" {{.FILE | q}} "$status" >&2
+              printf '%s nomad · %s was not submitted (exit %s) — a job that moved on since the plan needs a new one\n' "{{._NM_ERR}}" {{.NOMAD_FILE | q}} "$status" >&2
               exit 1 ;;
           esac
 
@@ -380,35 +380,35 @@ tasks:
   stop:plan:
     desc: "Show the job that stop would stop; changes nothing"
     requires:
-      vars: [JOB]
+      vars: [NOMAD_JOB]
     cmds:
       - task: _ready
       - task: _cluster
       - cmd: |
           set -eu
           {{._NM_SH}}
-          nm_whole {{.JOB | q}}
-          nomad job status -short {{.JOB | q}}
+          nm_whole {{.NOMAD_JOB | q}}
+          nomad job status -short {{.NOMAD_JOB | q}}
 
   stop:
-    desc: "Stop JOB, after showing it — needs CONFIRM, asks first"
-    # CONFIRM repeats the job. The prompt guards a run at a terminal; under
+    desc: "Stop NOMAD_JOB, after showing it — needs NOMAD_CONFIRM, asks first"
+    # NOMAD_CONFIRM repeats the job. The prompt guards a run at a terminal; under
     # --yes there is no prompt, and a second word that has to agree is what
-    # stands between a wrong JOB and its allocations.
+    # stands between a wrong NOMAD_JOB and its allocations.
     #
     # -yes is not passed. The CLI asks before it stops a job it found by
     # prefix; with nobody to answer, that question fails the call.
     requires:
-      vars: [JOB, CONFIRM]
+      vars: [NOMAD_JOB, NOMAD_CONFIRM]
     deps:
       - task: stop:plan
-        vars: { JOB: "{{.JOB}}" }
+        vars: { NOMAD_JOB: "{{.NOMAD_JOB}}" }
     preconditions:
-      - sh: test {{.CONFIRM | q}} = {{.JOB | q}}
-        msg: "CONFIRM does not name the job this would stop — it must repeat JOB"
-    prompt: "Stop the job {{.JOB}}, shown above, on the cluster NOMAD_ADDR names. Continue?"
+      - sh: test {{.NOMAD_CONFIRM | q}} = {{.NOMAD_JOB | q}}
+        msg: "NOMAD_CONFIRM does not name the job this would stop — it must repeat NOMAD_JOB"
+    prompt: "Stop the job {{.NOMAD_JOB}}, shown above, on the cluster NOMAD_ADDR names. Continue?"
     cmds:
       - cmd: |
           set -eu
-          nomad job stop {{._NM_STOP_FLAGS}} {{.JOB | q}}
-          printf '%s nomad · stopped the job %s\n' "{{._NM_OK}}" {{.JOB | q}}
+          nomad job stop {{._NM_STOP_FLAGS}} {{.NOMAD_JOB | q}}
+          printf '%s nomad · stopped the job %s\n' "{{._NM_OK}}" {{.NOMAD_JOB | q}}
