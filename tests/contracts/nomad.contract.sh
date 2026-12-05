@@ -156,12 +156,12 @@ expect_status fail "validate: and fails with no agent to ask, too"
 rm -f "$JOBS/twice.nomad.hcl"
 
 # ─── plan ────────────────────────────────────────────────────────────────────
-NOMAD_ADDR=$NOBODY_ADDR run_task nm:plan FILE=contract-web.nomad.hcl
+NOMAD_ADDR=$NOBODY_ADDR run_task nm:plan NOMAD_FILE=contract-web.nomad.hcl
 expect_status fail "plan: a cluster that does not answer fails"
 expect_output "did not complete" "plan: the CLI's exit code for it is read as an error"
 if [ -e "$PLANS/contract-web.nomad.hcl.json" ]; then fail "plan: a plan that did not complete was saved"; else pass "plan: and nothing is saved"; fi
 
-run_task nm:plan FILE=contract-web.nomad.hcl
+run_task nm:plan NOMAD_FILE=contract-web.nomad.hcl
 expect_status ok "plan: a job the cluster does not have is planned"
 expect_output "contract-web" "plan: shows the plan"
 if [ "$(awk 'NR == 1' "$PLANS/contract-web.nomad.hcl.index")" = 0 ]; then
@@ -178,7 +178,7 @@ else
 fi
 
 # ─── apply ───────────────────────────────────────────────────────────────────
-run_task nm:apply FILE=contract-web.nomad.hcl
+run_task nm:apply NOMAD_FILE=contract-web.nomad.hcl
 expect_status ok "apply: submits the saved plan"
 if [ "$(priority contract-web)" = "$FIRST" ]; then pass "apply: the cluster holds the job that was planned"; else fail "apply: the cluster does not hold the planned job"; fi
 
@@ -195,19 +195,19 @@ fi
 
 # The job is rendered when it is planned: what the file says later is not
 # what is submitted.
-run_task nm:plan FILE=contract-web.nomad.hcl
+run_task nm:plan NOMAD_FILE=contract-web.nomad.hcl
 expect_status ok "plan: an update in place is planned"
 job contract-web "$UNREAD"
-run_task nm:apply FILE=contract-web.nomad.hcl
+run_task nm:apply NOMAD_FILE=contract-web.nomad.hcl
 expect_status ok "apply: submits an update"
 if [ "$(priority contract-web)" = "$SECOND" ]; then pass "apply: as it was planned, not as the file reads now"; else fail "apply: submitted the file as it reads now"; fi
 
 # A job that moved on since the plan: the server refuses the submission.
 job contract-web "$PLANNED"
-run_task nm:plan FILE=contract-web.nomad.hcl
+run_task nm:plan NOMAD_FILE=contract-web.nomad.hcl
 job contract-web "$BEHIND"
 (cd "$JOBS" && nomad job run -detach contract-web.nomad.hcl >/dev/null 2>&1)
-run_task nm:apply FILE=contract-web.nomad.hcl
+run_task nm:apply NOMAD_FILE=contract-web.nomad.hcl
 expect_status fail "apply: a job that changed since the plan is refused"
 expect_output "was not submitted" "apply: the CLI's exit code for it is read as a refusal"
 if [ "$(priority contract-web)" = "$BEHIND" ]; then pass "apply: and the cluster keeps what it had"; else fail "apply: the stale plan reached the cluster"; fi
@@ -222,15 +222,15 @@ else
   fail "the CLI no longer resolves a prefix to a job — stop need not refuse one"
 fi
 
-run_task nm:stop JOB=contract CONFIRM=contract
+run_task nm:stop NOMAD_JOB=contract NOMAD_CONFIRM=contract
 expect_status fail "stop: a prefix is refused"
 expect_output "contract-web" "stop: and the job it would have stopped is named"
 if [ "$(nomad job inspect -t '{{.Stop}}' contract-web)" = false ]; then pass "stop: which goes on running"; else fail "stop: the prefix stopped the job"; fi
 
-run_task nm:stop JOB=no-such CONFIRM=no-such
+run_task nm:stop NOMAD_JOB=no-such NOMAD_CONFIRM=no-such
 expect_status fail "stop: a job the cluster does not have fails"
 
-run_task nm:stop JOB=contract-web CONFIRM=contract-web
+run_task nm:stop NOMAD_JOB=contract-web NOMAD_CONFIRM=contract-web
 expect_status ok "stop: a job named whole, twice, is stopped"
 if [ "$(nomad job inspect -t '{{.Stop}}' contract-web)" = true ]; then pass "stop: and the cluster has it stopped"; else fail "stop: the job is not stopped"; fi
 

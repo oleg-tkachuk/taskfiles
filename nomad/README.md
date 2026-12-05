@@ -14,8 +14,8 @@ includes:
 
 ```console
 $ task nomad:validate
-$ task nomad:plan FILE=web.nomad.hcl
-$ task nomad:apply FILE=web.nomad.hcl
+$ task nomad:plan NOMAD_FILE=web.nomad.hcl
+$ task nomad:apply NOMAD_FILE=web.nomad.hcl
 ```
 
 `dir: .` is required: it pins the module's commands to the including
@@ -26,12 +26,12 @@ component's directory. Tasks then read `nomad:<task>`.
 | Task | What it does |
 |---|---|
 | `fmt` | Fail when a file under `NOMAD_DIR` is not in the canonical format |
-| `validate` | Validate `FILE`, or every job file under `NOMAD_DIR`; needs no cluster |
-| `plan` | Plan `FILE` against the cluster and save the plan for `apply`; changes nothing |
-| `apply` | Ask, then submit the plan that `plan` saved for `FILE`, and nothing else |
+| `validate` | Validate `NOMAD_FILE`, or every job file under `NOMAD_DIR`; needs no cluster |
+| `plan` | Plan `NOMAD_FILE` against the cluster and save the plan for `apply`; changes nothing |
+| `apply` | Ask, then submit the plan that `plan` saved for `NOMAD_FILE`, and nothing else |
 | `images` | List the image each task of every job runs, with the job's version; changes nothing |
 | `stop:plan` | Show the job that `stop` would stop; changes nothing |
-| `stop` | Show the job, ask, then stop `JOB` — needs `CONFIRM` |
+| `stop` | Show the job, ask, then stop `NOMAD_JOB` — needs `NOMAD_CONFIRM` |
 
 ## Inputs
 
@@ -50,9 +50,9 @@ On the call itself:
 
 | Var | Meaning |
 |---|---|
-| `FILE` | A job file, relative to `NOMAD_DIR`. Required by `plan` and `apply`; `validate` takes every job file without one |
-| `JOB` | Required by `stop` and `stop:plan`: the job's ID, whole |
-| `CONFIRM` | Required by `stop`: the job's ID again |
+| `NOMAD_FILE` | A job file, relative to `NOMAD_DIR`. Required by `plan` and `apply`; `validate` takes every job file without one |
+| `NOMAD_JOB` | Required by `stop` and `stop:plan`: the job's ID, whole |
+| `NOMAD_CONFIRM` | Required by `stop`: the job's ID again |
 
 Every task runs the CLI in `NOMAD_DIR`: it has no flag for a working
 directory, and a job file's own relative paths — a `file()` it reads, a
@@ -70,7 +70,7 @@ calls these does not reach them.
 
 ```console
 $ task nomad:images
-NAMESPACE  JOB       VERSION  STATUS   TASK             DRIVER    IMAGE
+NAMESPACE  NOMAD_JOB       VERSION  STATUS   TASK             DRIVER    IMAGE
 default    core-api  4        running  api/server       docker    registry.example.com/core-api:1.4.0
 default    nightly   1        stopped  report/run       raw_exec  -
 ```
@@ -144,8 +144,8 @@ returns no modify index, and nothing here has been run against one.
 The CLI takes a prefix wherever it takes a job's ID, and acts on the one job
 the prefix matches: `nomad job stop web` stops `web-frontend` where there is
 no `web`. `stop` and `stop:plan` ask the cluster for the ID first and refuse a
-`JOB` that is only the start of one.
+`NOMAD_JOB` that is only the start of one.
 
 `stop` then shows the job, and asks. Under `--yes` no question is asked, which
-is why it also needs `CONFIRM` to repeat the job: a second word that has to
-agree is what stands between a wrong `JOB` and its allocations.
+is why it also needs `NOMAD_CONFIRM` to repeat the job: a second word that has to
+agree is what stands between a wrong `NOMAD_JOB` and its allocations.

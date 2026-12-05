@@ -370,9 +370,12 @@ tasks:
       #   pulumi:TARGETS     → PULUMI_TARGETS
       #   pulumi:OUTPUT      → PULUMI_OUTPUT
       #   pulumi:SHOW_SECRETS → PULUMI_SHOW_SECRETS
+      #   nomad:JOB          → NOMAD_JOB
+      #   nomad:FILE         → NOMAD_FILE
+      #   nomad:CONFIRM      → NOMAD_CONFIRM
       #   k8s:PORT           → K8S_PORT
       #   k8s:TARGET_PORT    → K8S_TARGET_PORT
-      API_REMOVED: "tasklib:VERSION pulumi:STACK pulumi:CONFIRM pulumi:TARGETS pulumi:OUTPUT pulumi:SHOW_SECRETS"
+      API_REMOVED: "tasklib:VERSION pulumi:STACK pulumi:CONFIRM pulumi:TARGETS pulumi:OUTPUT pulumi:SHOW_SECRETS nomad:JOB nomad:FILE nomad:CONFIRM"
       # <module>:<INPUT> whose default changed on purpose, each with its
       # reason in a comment above it. A default is what every consumer who
       # never set the input runs with, so a changed one is named here and
