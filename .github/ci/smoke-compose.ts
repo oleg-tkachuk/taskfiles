@@ -23,11 +23,11 @@ async function main(): Promise<void> {
   writeFileSync(join(dir, COMPOSE_FILE), "");
   writeTaskfile(dir, { cmp: { taskfile: modulePath("compose"), vars: { COMPOSE_ENGINE: "podman compose", COMPOSE_FILE } } });
 
-  await taskOk(["cmp:logs", `SERVICE=${SERVICE}`], { cwd: dir, path: [bin] });
+  await taskOk(["cmp:logs", `COMPOSE_SERVICE=${SERVICE}`], { cwd: dir, path: [bin] });
   const call = lastCall(argv);
   const head = ["compose", "-f", COMPOSE_FILE];
   expect(head.every((arg, i) => call[i] === arg), "the engine or the file did not arrive as meant", call);
-  expectArgs(call, [SERVICE], "SERVICE");
+  expectArgs(call, [SERVICE], "COMPOSE_SERVICE");
   passed("compose splits the engine and keeps the file whole");
 }
 
