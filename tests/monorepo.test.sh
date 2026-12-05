@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# monorepo: TARGET runs in every component, and a fan-out that cannot run —
-# no components, an empty TARGET, a component that is not one — is refused
+# monorepo: MONOREPO_TARGET runs in every component, and a fan-out that cannot run —
+# no components, an empty MONOREPO_TARGET, a component that is not one — is refused
 # rather than passing or recursing into the root Taskfile.
 source "$(dirname "$0")/lib.sh"
 
@@ -18,13 +18,27 @@ done
 consumer mono monorepo '{ COMPONENTS: [api, web] }'
 run_task mono:test
 expect_status ok "each: runs in every component"
-expect_call "ran test in api" "each: runs TARGET in the first component"
-expect_call "ran test in web" "each: runs TARGET in the second component"
+expect_call "ran test in api" "each: runs MONOREPO_TARGET in the first component"
+expect_call "ran test in web" "each: runs MONOREPO_TARGET in the second component"
+
+# TARGET, the name this input had, held by the consumer for its own use: Task
+# reads a Taskfile's vars ahead of the command line's, and the task run in
+# each component was then the consumer's and not the one named.
+printf 'vars:\n  TARGET: lint\n' >> "$CONSUMER/Taskfile.yaml"
+reset_calls
+run_task mono:each MONOREPO_TARGET=test
+expect_status ok "each: runs beside a consumer's own TARGET"
+expect_call "ran test in api" "each: runs the task MONOREPO_TARGET names"
+reset_calls
+run_task mono:each TARGET=test
+expect_status fail "each: TARGET is not its input"
+refute_call "ran test" "each: and it runs nothing"
+consumer mono monorepo '{ COMPONENTS: [api, web] }'
 
 reset_calls
-run_task mono:each TARGET=
-expect_status fail "each: an empty TARGET is refused"
-refute_call "ran test" "each: nothing runs on an empty TARGET"
+run_task mono:each MONOREPO_TARGET=
+expect_status fail "each: an empty MONOREPO_TARGET is refused"
+refute_call "ran test" "each: nothing runs on an empty MONOREPO_TARGET"
 
 consumer mono monorepo '{ COMPONENTS: [] }'
 run_task mono:test
@@ -52,7 +66,7 @@ for taskfile in Taskfile.dist.yml Taskfile.dist.yaml; do
   reset_calls
   run_task mono:test
   expect_status ok "each: a component holding only a $taskfile is one"
-  expect_call "ran test in web" "each: runs TARGET from a $taskfile"
+  expect_call "ran test in web" "each: runs MONOREPO_TARGET from a $taskfile"
   mv "$CONSUMER/web/$taskfile" "$CONSUMER/web/Taskfile.yaml"
 done
 
