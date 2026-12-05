@@ -31,68 +31,68 @@ program a
 consumer pu pulumi '{ PULUMI_DIR: infra }'
 
 # ─── a stack that is not there ───────────────────────────────────────────────
-run_task pu:unchanged STACK=dev
+run_task pu:unchanged PULUMI_STACK=dev
 expect_status fail "unchanged: a stack that does not exist fails"
 expect_output "did not complete" "unchanged: the CLI's exit code for it is not the one for a change"
 
 # Creating the stack is the repository's own.
 (cd "$CONSUMER" && pulumi --non-interactive --cwd infra stack init dev >/dev/null)
 
-# ─── STACK is one of the project's ───────────────────────────────────────────
+# ─── PULUMI_STACK is one of the project's ───────────────────────────────────────────
 # What `stack ls --json` prints is still a list of objects with a name, and
 # the CLI still takes a qualified name for a stack it lists by its last part.
-run_task pu:plan STACK=nope
-expect_status fail "STACK: a stack the CLI does not list is refused"
-expect_output "(allowed values : [dev])" "STACK: the names are read from what the CLI lists"
-run_task pu:plan STACK=organization/contract/dev
-expect_status ok "STACK: the CLI takes a qualified name for a stack it lists as dev"
+run_task pu:plan PULUMI_STACK=nope
+expect_status fail "PULUMI_STACK: a stack the CLI does not list is refused"
+expect_output "(allowed values : [dev])" "PULUMI_STACK: the names are read from what the CLI lists"
+run_task pu:plan PULUMI_STACK=organization/contract/dev
+expect_status ok "PULUMI_STACK: the CLI takes a qualified name for a stack it lists as dev"
 
 # ─── plan, unchanged, apply ──────────────────────────────────────────────────
-run_task pu:plan STACK=dev
+run_task pu:plan PULUMI_STACK=dev
 expect_status ok "plan: previews a stack with nothing in it yet"
 
-run_task pu:unchanged STACK=dev
+run_task pu:unchanged PULUMI_STACK=dev
 expect_status fail "unchanged: a stack an update would change fails"
 expect_output "would change" "unchanged: the CLI's exit code for a change is still read as one"
 
-run_task pu:apply STACK=dev
+run_task pu:apply PULUMI_STACK=dev
 expect_status ok "apply: previews, then updates"
-run_task pu:unchanged STACK=dev
+run_task pu:unchanged PULUMI_STACK=dev
 expect_status ok "unchanged: a stack an update would not touch passes"
 expect_output "no changes" "unchanged: says so"
 
 # ─── output ──────────────────────────────────────────────────────────────────
 # The CLI still prints a bare value, masks a secret, and fails on a name the
 # stack does not have.
-run_task pu:output STACK=dev OUTPUT=out
+run_task pu:output PULUMI_STACK=dev PULUMI_OUTPUT=out
 expect_status ok "output: reads an output"
 if [ "$(cat "$OUT")" = a ]; then pass "output: the value and nothing else"; else fail "output: printed more than the value"; quoted '    | ' "$OUT"; fi
 
-run_task pu:output STACK=dev OUTPUT=hidden
+run_task pu:output PULUMI_STACK=dev PULUMI_OUTPUT=hidden
 expect_output "[secret]" "output: a secret is masked"
 refute_output "a-hidden" "output: and its value is not printed"
 
-run_task pu:output STACK=dev OUTPUT=hidden SHOW_SECRETS=1
-if [ "$(cat "$OUT")" = a-hidden ]; then pass "output: SHOW_SECRETS=1 prints the secret"; else fail "output: SHOW_SECRETS=1 did not print the secret"; fi
+run_task pu:output PULUMI_STACK=dev PULUMI_OUTPUT=hidden PULUMI_SHOW_SECRETS=1
+if [ "$(cat "$OUT")" = a-hidden ]; then pass "output: PULUMI_SHOW_SECRETS=1 prints the secret"; else fail "output: PULUMI_SHOW_SECRETS=1 did not print the secret"; fi
 
-run_task pu:output STACK=dev OUTPUT=no-such
+run_task pu:output PULUMI_STACK=dev PULUMI_OUTPUT=no-such
 expect_status fail "output: a name the stack does not have fails"
 
 # ─── refresh ─────────────────────────────────────────────────────────────────
-run_task pu:refresh:plan STACK=dev
+run_task pu:refresh:plan PULUMI_STACK=dev
 expect_status ok "refresh:plan: previews a refresh"
-run_task pu:refresh STACK=dev
+run_task pu:refresh PULUMI_STACK=dev
 expect_status ok "refresh: previews, then refreshes"
-run_task pu:unchanged STACK=dev
+run_task pu:unchanged PULUMI_STACK=dev
 expect_status ok "refresh: a state that already matched is left matching"
 
 # ─── a pattern that matches nothing ──────────────────────────────────────────
-# Why TARGETS refuses patterns: the CLI takes one that matches nothing, reports
+# Why PULUMI_TARGETS refuses patterns: the CLI takes one that matches nothing, reports
 # no changes and exits 0. When this stops being true, the refusal can go.
 if (cd "$CONSUMER" && pulumi --non-interactive --cwd infra preview --stack dev --target '**::Release::no-such' >/dev/null 2>&1); then
   pass "the CLI still passes a --target pattern that matches nothing"
 else
-  fail "the CLI now refuses a --target pattern that matches nothing — TARGETS need not"
+  fail "the CLI now refuses a --target pattern that matches nothing — PULUMI_TARGETS need not"
 fi
 
 # ─── a program that does not run ─────────────────────────────────────────────
@@ -102,28 +102,28 @@ runtime: yaml
 outputs:
   out: ${undeclared}
 YAML
-run_task pu:unchanged STACK=dev
+run_task pu:unchanged PULUMI_STACK=dev
 expect_status fail "unchanged: a program that errors fails"
 expect_output "did not complete" "unchanged: and is read as an error, not as a change"
 refute_output "would change" "unchanged: nor reported as one"
-run_task pu:plan STACK=dev
+run_task pu:plan PULUMI_STACK=dev
 expect_status fail "plan: a program that errors fails"
 program a
 
 # ─── destroy ─────────────────────────────────────────────────────────────────
-run_task pu:destroy:plan STACK=dev
+run_task pu:destroy:plan PULUMI_STACK=dev
 expect_status ok "destroy:plan: previews the destruction"
-run_task pu:unchanged STACK=dev
+run_task pu:unchanged PULUMI_STACK=dev
 expect_status ok "destroy:plan: and destroys nothing"
 
-run_task pu:destroy STACK=dev CONFIRM=other
-expect_status fail "destroy: CONFIRM naming another stack is refused"
-run_task pu:unchanged STACK=dev
+run_task pu:destroy PULUMI_STACK=dev PULUMI_CONFIRM=other
+expect_status fail "destroy: PULUMI_CONFIRM naming another stack is refused"
+run_task pu:unchanged PULUMI_STACK=dev
 expect_status ok "destroy: and nothing was destroyed"
 
-run_task pu:destroy STACK=dev CONFIRM=dev
+run_task pu:destroy PULUMI_STACK=dev PULUMI_CONFIRM=dev
 expect_status ok "destroy: destroys what the stack held"
-run_task pu:unchanged STACK=dev
+run_task pu:unchanged PULUMI_STACK=dev
 expect_status fail "destroy: an update would now create it again"
 expect_output "would change" "destroy: which the CLI reports as a change"
 
@@ -155,23 +155,23 @@ YAML
 upstream before
 (cd "$CONSUMER" && pulumi --non-interactive --cwd reader stack init dev >/dev/null)
 consumer pu pulumi '{ PULUMI_DIR: reader }'
-run_task pu:apply STACK=dev
+run_task pu:apply PULUMI_STACK=dev
 expect_status ok "refresh: a stack that reads another is created"
 
-run_task pu:refresh:plan STACK=dev
+run_task pu:refresh:plan PULUMI_STACK=dev
 refute_output '=>' "refresh:plan: a state that matches shows no change"
 
 upstream after
-run_task pu:refresh:plan STACK=dev
+run_task pu:refresh:plan PULUMI_STACK=dev
 expect_status ok "refresh:plan: a state left behind is previewed"
 expect_output '"before" => "after"' "refresh:plan: and shows what a refresh would write"
-run_task pu:refresh:plan STACK=dev
+run_task pu:refresh:plan PULUMI_STACK=dev
 expect_output '"before" => "after"' "refresh:plan: having written nothing itself"
 
-run_task pu:refresh STACK=dev
+run_task pu:refresh PULUMI_STACK=dev
 expect_status ok "refresh: brings the state up to what exists"
 expect_output '"before" => "after"' "refresh: showing the change before it is written"
-run_task pu:refresh:plan STACK=dev
+run_task pu:refresh:plan PULUMI_STACK=dev
 refute_output '"before"' "refresh: after which there is nothing left to write"
 
 finish

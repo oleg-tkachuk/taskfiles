@@ -13,7 +13,7 @@ includes:
 ```
 
 ```console
-$ task pulumi:plan STACK=dev
+$ task pulumi:plan PULUMI_STACK=dev
 ```
 
 `dir: .` is required: it pins the module's commands to the including
@@ -23,14 +23,14 @@ component's directory. Tasks then read `pulumi:<task>`.
 
 | Task | What it does |
 |---|---|
-| `plan` | Preview the update of `STACK`; changes nothing |
-| `apply` | Show the preview, ask, then update `STACK` |
-| `destroy:plan` | Preview the destruction of `STACK`; changes nothing |
-| `destroy` | Show that preview, ask, then destroy what `STACK` holds — needs `CONFIRM` |
-| `unchanged` | Fail when an update of `STACK` would change anything; changes nothing |
-| `refresh:plan` | Preview what a refresh of `STACK` would write to its state; changes nothing |
-| `refresh` | Show that preview, ask, then bring the state of `STACK` in line with what exists |
-| `output` | Print one output of `STACK`, and nothing else |
+| `plan` | Preview the update of `PULUMI_STACK`; changes nothing |
+| `apply` | Show the preview, ask, then update `PULUMI_STACK` |
+| `destroy:plan` | Preview the destruction of `PULUMI_STACK`; changes nothing |
+| `destroy` | Show that preview, ask, then destroy what `PULUMI_STACK` holds — needs `PULUMI_CONFIRM` |
+| `unchanged` | Fail when an update of `PULUMI_STACK` would change anything; changes nothing |
+| `refresh:plan` | Preview what a refresh of `PULUMI_STACK` would write to its state; changes nothing |
+| `refresh` | Show that preview, ask, then bring the state of `PULUMI_STACK` in line with what exists |
+| `output` | Print one output of `PULUMI_STACK`, and nothing else |
 
 ## Inputs
 
@@ -51,11 +51,11 @@ On the call itself:
 
 | Var | Meaning |
 |---|---|
-| `STACK` | Required by every task: the stack to act on |
-| `TARGETS` | Whole URNs, separated by spaces, to narrow the call to |
-| `CONFIRM` | Required by `destroy`: the stack's name again |
-| `OUTPUT` | Required by `output`: the name of the output to print |
-| `SHOW_SECRETS` | `1` for `output` to print a secret in plaintext; `0`, the default, leaves it masked |
+| `PULUMI_STACK` | Required by every task: the stack to act on |
+| `PULUMI_TARGETS` | Whole URNs, separated by spaces, to narrow the call to |
+| `PULUMI_CONFIRM` | Required by `destroy`: the stack's name again |
+| `PULUMI_OUTPUT` | Required by `output`: the name of the output to print |
+| `PULUMI_SHOW_SECRETS` | `1` for `output` to print a secret in plaintext; `0`, the default, leaves it masked |
 
 ## What stays with the repository
 
@@ -79,11 +79,11 @@ includes:
 
 tasks:
   plan:
-    desc: "Preview one layer (task plan LAYER=10-network STACK=dev)"
-    requires: { vars: [LAYER, STACK] }
+    desc: "Preview one layer (task plan LAYER=10-network PULUMI_STACK=dev)"
+    requires: { vars: [LAYER, PULUMI_STACK] }
     cmds:
       - task: pulumi:plan
-        vars: { STACK: "{{.STACK}}", PULUMI_DIR: "layers/{{.LAYER}}" }
+        vars: { PULUMI_STACK: "{{.PULUMI_STACK}}", PULUMI_DIR: "layers/{{.LAYER}}" }
 ```
 
 The order, most specific first: the call's value when it is not empty, the
@@ -106,12 +106,12 @@ the program this is a teardown must not be set when it is updated. A task's
 ```yaml
 tasks:
   destroy:
-    requires: { vars: [LAYER, STACK, CONFIRM] }
+    requires: { vars: [LAYER, PULUMI_STACK, PULUMI_CONFIRM] }
     cmds:
       - task: pulumi:destroy
         vars:
-          STACK: "{{.STACK}}"
-          CONFIRM: "{{.CONFIRM}}"
+          PULUMI_STACK: "{{.PULUMI_STACK}}"
+          PULUMI_CONFIRM: "{{.PULUMI_CONFIRM}}"
           PULUMI_DIR: "layers/{{.LAYER}}"
           PULUMI_ENV: "EXAMPLE_TEARDOWN=1 HELM_REPOSITORY_CACHE=.cache/helm"
 ```
@@ -151,10 +151,10 @@ includes:
 
 tasks:
   plan:
-    requires: { vars: [LAYER, STACK] }
+    requires: { vars: [LAYER, PULUMI_STACK] }
     env: { HELM_REPOSITORY_CACHE: .cache/helm }
     cmds:
-      - task pulumi:plan STACK={{.STACK | q}} PULUMI_DIR={{printf "layers/%s" .LAYER | q}}
+      - task pulumi:plan PULUMI_STACK={{.PULUMI_STACK | q}} PULUMI_DIR={{printf "layers/%s" .LAYER | q}}
 ```
 
 The include must set no `PULUMI_DIR` of its own for that, since an include's
@@ -166,23 +166,23 @@ passed on to it.
 
 The CLI's "current stack" is a file in the workspace, set by whoever last ran
 `pulumi stack select` there. Every call here passes `--stack`, and a call
-with no `STACK` is refused rather than left to that file. `--non-interactive`
+with no `PULUMI_STACK` is refused rather than left to that file. `--non-interactive`
 goes on every call too: nothing here waits on a terminal that a pipeline does
 not have.
 
 ## And held to the stacks there are
 
-`STACK` is checked against what `pulumi stack ls` lists for the project
+`PULUMI_STACK` is checked against what `pulumi stack ls` lists for the project
 before anything else runs, so a name that is not one of them stops there,
 with the ones it could have been:
 
 ```console
-$ task pulumi:plan STACK=prd
+$ task pulumi:plan PULUMI_STACK=prd
 task: Task "pulumi:plan" cancelled because it is missing required variables:
-  - STACK has an invalid value : 'prd' (allowed values : [dev prod])
+  - PULUMI_STACK has an invalid value : 'prd' (allowed values : [dev prod])
 ```
 
-With `--interactive` and no `STACK`, Task 3.55 offers the same list as a
+With `--interactive` and no `PULUMI_STACK`, Task 3.55 offers the same list as a
 menu to pick from.
 
 The list is read once for a call, `apply`'s own preview included, and it
@@ -193,7 +193,7 @@ be the wrong one or cannot be read, and are left to the CLI as before:
 - `PULUMI_ENV` is set. It may name the backend or carry its token, and it is
   not passed to the listing: Task prints the text of a command that computes
   a var under `--verbose`, and when it fails, secret or not.
-- `STACK` is qualified. The CLI takes `organization/project/stack` for a
+- `PULUMI_STACK` is qualified. The CLI takes `organization/project/stack` for a
   stack it lists by its last part alone.
 - the list cannot be read: the CLI is not logged in, `PULUMI_DIR` is not a
   project, or `yq`, which reads the CLI's JSON, is not installed.
@@ -214,14 +214,14 @@ computes it again: a change made between the preview and the answer is not
 caught. Run `plan` yourself first when that matters, and keep the gap short.
 
 Under `--yes` no question is asked, which is why `destroy` also needs
-`CONFIRM` to repeat the stack: a second word that has to agree is what stands
-between a wrong `STACK` and its loss.
+`PULUMI_CONFIRM` to repeat the stack: a second word that has to agree is what stands
+between a wrong `PULUMI_STACK` and its loss.
 
 ## Targets are whole URNs
 
 A pattern that matches nothing is not an error to the CLI:
 `pulumi preview --target '**::Release::no-such'` reports no changes and exits
-0, so a typo reads as "nothing to do". `TARGETS` therefore takes whole URNs
+0, so a typo reads as "nothing to do". `PULUMI_TARGETS` therefore takes whole URNs
 and refuses a pattern. Turning a name into the URNs it means — and failing on
 one that means none — is done before the call, by the repository.
 
@@ -267,10 +267,10 @@ the same.
 ## Outputs
 
 ```console
-$ url=$(task pulumi:output STACK=dev OUTPUT=url)
+$ url=$(task pulumi:output PULUMI_STACK=dev PULUMI_OUTPUT=url)
 ```
 
 `output` prints the value and nothing else, so it can be captured. It takes
 one name: every output at once is where a secret gets printed by somebody who
 asked for something else. A secret output prints as `[secret]` unless
-`SHOW_SECRETS=1` is passed on that call.
+`PULUMI_SHOW_SECRETS=1` is passed on that call.
