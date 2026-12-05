@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
-# tasklib: bump moves every pin and every lock together, lock replaces a lock
+# tasklib: bump moves every pin and every lock together, to a tag the library
+# has and whatever the consumer calls VERSION, lock replaces a lock
 # only once its downloads succeeded and retries one that lost a race, check
 # refuses pins that disagree or a Taskfile its lock does not load — and the
 # Renovate preset matches the Taskfile names the module does.
 source "$(dirname "$0")/lib.sh"
 
-# What a pin of the library looks like in a consumer, less the ref.
-readonly PIN='https://github.com/acme/taskfiles.git//%s?ref='
+# What a pin of the library looks like in a consumer, less the ref, and the
+# repository it fetches from.
+readonly REPO='https://github.com/acme/taskfiles.git'
+readonly PIN="$REPO//%s?ref="
 readonly OLD=v1.0.0
 readonly NEW=v2.0.0
+# A tag the library does not have.
+readonly UNRELEASED=v3.0.0
+# What a consumer's own top-level VERSION holds: its build's, not a tag of the
+# library. Task puts a Taskfile's vars above the command line's.
+readonly BUILD=c0ffee12
 # Where the module keeps a directory's lock, and the fake's file for a ref.
 readonly LOCK=.task/remote
 lock_file() { printf '%s/git.fake.%s.checksum' "$LOCK" "$1"; }
@@ -75,6 +83,23 @@ for r in $refs; do
   [ -n "${FAKE_SILENT:-}" ] || printf "%schecking cache for \"https://example.invalid//m?ref=%s\" in \"%s/%s/remote/git.fake.%s.yaml\"\n%s" "$on" "$r" "$PWD" "$cache" "$r" "$off" >&2
 done'
 
+# bump asks the library's repository whether it has the tag, with `git
+# ls-remote --exit-code`. That call is faked; any other is passed to git. The
+# fake has the tags in $TAGS and exits 2 for any other, as git does for a ref
+# the remote lacks; under FAKE_UNREACHABLE it fails as git does with no
+# network.
+REAL_GIT=$(command -v git)
+export REAL_GIT
+export TAGS="$WORK/tags"
+printf '%s\n' "$OLD" "$NEW" > "$TAGS"
+# shellcheck disable=SC2016 # the shim's own variables, written literally
+shim git '
+[ "${1-}" = ls-remote ] || exec "$REAL_GIT" "$@"
+if [ -n "${FAKE_UNREACHABLE:-}" ]; then echo "fatal: unable to access the remote: Could not resolve host" >&2; exit 128; fi
+for ref in "$@"; do :; done
+WANT="${ref#refs/tags/}" awk "\$0 == ENVIRON[\"WANT\"] { found = 1 } END { exit !found }" "$TAGS" || exit 2
+printf "0000000000000000000000000000000000000000\t%s\n" "$ref"'
+
 # What a comment showing how to pin looks like: not a pin.
 readonly EXAMPLE="  # TASKLIB: '$PIN<tag>'"
 
@@ -90,10 +115,11 @@ $EXAMPLE
 YAML
 }
 
-# root [include vars] — the root Taskfile: the module, and a pin of its own.
+# root [include vars] — the root Taskfile: the module, a pin of its own, and
+# a VERSION of its own.
 root() {
   consumer tasklib tasklib "${1:-"{}"}"
-  printf "vars:\n  TASKLIB: '%s'\n" "$PIN$OLD" >> "$CONSUMER/Taskfile.yaml"
+  printf "vars:\n  TASKLIB: '%s'\n  VERSION: '%s'\n" "$PIN$OLD" "$BUILD" >> "$CONSUMER/Taskfile.yaml"
 }
 
 fail_downloads() { printf '%s' "$1" > "$FAILS"; }
@@ -113,8 +139,17 @@ for d in . api; do
 done
 
 # ─── bump ────────────────────────────────────────────────────────────────────
+# The name bump took before, where the consumer has a VERSION of its own:
+# Task hands the module that one, and every pin used to move to it.
 run_task tasklib:bump "VERSION=$NEW"
+expect_status fail "bump: VERSION is not its input"
+expect_output "TASKLIB_VERSION" "bump: names the input it takes"
+expect_pin Taskfile.yaml "$OLD" "bump: VERSION moves no pin"
+
+reset_calls
+run_task tasklib:bump "TASKLIB_VERSION=$NEW"
 expect_status ok "bump: runs"
+expect_call "git ls-remote --exit-code --tags -- $REPO refs/tags/$NEW" "bump: asks the library's repository for the tag"
 expect_output "✔ ok    · tasklib · 3 Taskfile(s) pin $NEW" "bump: reports the pins it moved, as done"
 expect_pin Taskfile.yaml "$NEW" "bump: moves the root pin"
 expect_pin Taskfile.dev.yaml "$NEW" "bump: moves a second entry point's pin"
@@ -126,11 +161,57 @@ expect_file "api/$(lock_file "$NEW")" "bump: locks a component at the new ref"
 refute_file "$(lock_file "$OLD")" "bump: drops the lock the old ref left"
 refute_file "api/$(lock_file "$OLD")" "bump: drops a component's old lock"
 
-for bad in "" "v1&x" "v1 x"; do
-  run_task tasklib:bump "VERSION=$bad"
-  expect_status fail "bump: VERSION '$bad' is refused"
+if holds "$CONSUMER/Taskfile.yaml" "$PIN$BUILD"; then fail "bump: pinned the consumer's own VERSION"; else pass "bump: the consumer's own VERSION is not what it pins"; fi
+
+for bad in "v1&x" "v1 x"; do
+  run_task tasklib:bump "TASKLIB_VERSION=$bad"
+  expect_status fail "bump: TASKLIB_VERSION '$bad' is refused"
+  expect_output "TASKLIB_VERSION must be a tag name" "bump: '$bad' is refused as no tag name"
 done
-expect_pin Taskfile.yaml "$NEW" "bump: a refused VERSION rewrites nothing"
+expect_pin Taskfile.yaml "$NEW" "bump: a refused TASKLIB_VERSION rewrites nothing"
+
+# A name the library has no tag of — a commit, a branch, a release not yet
+# made — is refused before a file is touched.
+reset_calls
+run_task tasklib:bump "TASKLIB_VERSION=$UNRELEASED"
+expect_status fail "bump: a tag the library does not have is refused"
+expect_output "✖ fail  · tasklib · $REPO has no tag $UNRELEASED" "bump: names the repository and the tag it lacks"
+expect_pin Taskfile.yaml "$NEW" "bump: a tag the library lacks moves no root pin"
+expect_pin api/Taskfile.yaml "$NEW" "bump: nor a component's"
+refute_call "--download" "bump: and downloads nothing"
+
+reset_calls
+FAKE_UNREACHABLE=1 run_task tasklib:bump "TASKLIB_VERSION=$OLD"
+expect_status fail "bump: a repository that cannot be asked is refused"
+expect_output "could not ask $REPO for the tag $OLD" "bump: says the repository could not be asked"
+expect_output "    fatal: unable to access the remote" "bump: shows what git said, indented"
+expect_pin Taskfile.yaml "$NEW" "bump: a repository that cannot be asked moves no pin"
+refute_call "--download" "bump: and nothing is downloaded"
+
+# Not set, or set empty: an empty ref would be a pin on the default branch.
+run_task tasklib:bump
+expect_status fail "bump: no tag named is refused"
+expect_output "TASKLIB_VERSION" "bump: says which input names the tag"
+run_task tasklib:bump "TASKLIB_VERSION="
+expect_status fail "bump: an empty TASKLIB_VERSION is refused"
+expect_output "TASKLIB_VERSION must be a tag name" "bump: an empty one is refused as no tag name"
+expect_pin Taskfile.yaml "$NEW" "bump: no tag named moves no pin"
+
+# A pin over SSH, as Task spells one: no scheme, and to git a local path.
+printf "version: \"3\"\nvars:\n  TASKLIB: 'git@github.com/acme/taskfiles.git//%%s?ref=%s'\n" "$NEW" > "$CONSUMER/api/Taskfile.ssh.yaml"
+reset_calls
+run_task tasklib:bump "TASKLIB_VERSION=$NEW"
+expect_status ok "bump: runs over a pin fetched over SSH"
+expect_call "git ls-remote --exit-code --tags -- ssh://git@github.com/acme/taskfiles.git refs/tags/$NEW" "bump: asks a repository pinned over SSH with the scheme git needs"
+expect_call "git ls-remote --exit-code --tags -- $REPO refs/tags/$NEW" "bump: asks every repository the Taskfiles pin"
+rm -f "$CONSUMER/api/Taskfile.ssh.yaml"
+
+# A repository spelt like an option of git's is handed over as an operand.
+printf "version: \"3\"\nvars:\n  TASKLIB: '--upload-pack=x/taskfiles.git//%%s?ref=%s'\n" "$NEW" > "$CONSUMER/api/Taskfile.opt.yaml"
+reset_calls
+run_task tasklib:bump "TASKLIB_VERSION=$NEW"
+expect_call "--tags -- --upload-pack=x/taskfiles.git refs/tags/$NEW" "bump: a repository that starts with a dash follows git's end of options"
+rm -f "$CONSUMER/api/Taskfile.opt.yaml"
 
 # ─── check ───────────────────────────────────────────────────────────────────
 reset_calls
@@ -326,8 +407,11 @@ consumer tasklib tasklib
 run_task tasklib:check
 expect_status fail "check: no pin anywhere is refused"
 expect_output "this gate checks nothing" "check: says it would check nothing"
-run_task tasklib:bump "VERSION=$NEW"
+reset_calls
+run_task tasklib:bump "TASKLIB_VERSION=$NEW"
 expect_status fail "bump: no pin anywhere is refused"
+expect_output "nothing to bump" "bump: says there is no pin to move"
+refute_call "git ls-remote" "bump: with no pin there is no repository to ask"
 
 # ─── the Renovate preset names the same files and reads the same pin ─────────
 PRESET="$LIB_ROOT/renovate/tasklib.json"
