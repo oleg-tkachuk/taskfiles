@@ -381,9 +381,11 @@ tasks:
       #   compose:SERVICE    → COMPOSE_SERVICE
       #   github:REF         → GH_REF
       #   github:REASON      → GH_REASON
+      #   packer:ONLY        → PACKER_ONLY
+      #   packer:EXCEPT      → PACKER_EXCEPT
       #   k8s:PORT           → K8S_PORT
       #   k8s:TARGET_PORT    → K8S_TARGET_PORT
-      API_REMOVED: "tasklib:VERSION pulumi:STACK pulumi:CONFIRM pulumi:TARGETS pulumi:OUTPUT pulumi:SHOW_SECRETS nomad:JOB nomad:FILE nomad:CONFIRM helm:CONFIRM helm:RELEASE terraform:CONFIRM compose:SERVICE github:REF github:REASON"
+      API_REMOVED: "tasklib:VERSION pulumi:STACK pulumi:CONFIRM pulumi:TARGETS pulumi:OUTPUT pulumi:SHOW_SECRETS nomad:JOB nomad:FILE nomad:CONFIRM helm:CONFIRM helm:RELEASE terraform:CONFIRM compose:SERVICE github:REF github:REASON packer:ONLY packer:EXCEPT"
       # <module>:<INPUT> whose default changed on purpose, each with its
       # reason in a comment above it. A default is what every consumer who
       # never set the input runs with, so a changed one is named here and
