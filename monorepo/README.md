@@ -20,7 +20,7 @@ workspace — tasks then read `monorepo:<task>`.
 | `build` | Run `task build` in every component |
 | `deploy` | Run `task deploy` in every component, after checking the registry answers |
 | `doctor` | Report a top-level var that included components can read from one another |
-| `each` | Run TARGET in every component (TARGET=test, TARGET=deploy, ...) |
+| `each` | Run MONOREPO_TARGET in every component (MONOREPO_TARGET=test, MONOREPO_TARGET=deploy, ...) |
 | `lint` | Run `task lint` in every component |
 | `test` | Run `task test` in every component |
 | `registry:check` | Fail fast when localhost:5000 is not reachable |
@@ -30,7 +30,7 @@ workspace — tasks then read `monorepo:<task>`.
 | Var | Default | Meaning |
 |---|---|---|
 | `COMPONENTS` | — | list of component directories |
-| `TARGET` | — | required by `each`: the task to run in each |
+| `MONOREPO_TARGET` | — | required by `each`: the task to run in each |
 | `REGISTRY` / `GLOBAL_REGISTRY` | `localhost:5000` | what `registry:check` probes |
 
 ## Examples
@@ -52,7 +52,7 @@ $ task monorepo:test
 ── frontend/console · test
 
 $ task monorepo:deploy                                  # checks the registry first
-$ task monorepo:each TARGET=lint
+$ task monorepo:each MONOREPO_TARGET=lint
 ```
 
 ## The set is decided at the include, and only there
@@ -135,8 +135,8 @@ An **empty** list printed nothing and exited 0 — a gate that reads as every
 component passing, when the fan-out was never wired up.
 
 A **misspelt** entry was worse. Task creates a missing `dir:` rather than
-failing on it, so the typo became a new empty directory, `task <TARGET>` found
-no Taskfile in it and walked up to the repository root, and the root's `TARGET`
+failing on it, so the typo became a new empty directory, `task <MONOREPO_TARGET>` found
+no Taskfile in it and walked up to the repository root, and the root's `MONOREPO_TARGET`
 is usually this very fan-out. The run recursed until it was killed — no error,
 no exit, and one junk directory per attempt.
 

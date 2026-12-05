@@ -363,7 +363,9 @@ tasks:
       # so a consumer with a top-level var of the old name had that acted on
       # instead: tasklib:bump moved every pin to the consumer's VERSION. Read
       # as a fallback the old name would still be taken whenever it is set,
-      # and a CONFIRM set that way confirms what nobody confirmed.
+      # and a CONFIRM set that way confirms what nobody confirmed. monorepo's
+      # TARGET went the same way, to MONOREPO_TARGET; check-api.sh reads a name
+      # a module's own tasks pass each other as no input, so it is not listed.
       #   tasklib:VERSION    → TASKLIB_VERSION
       #   pulumi:STACK       → PULUMI_STACK
       #   pulumi:CONFIRM     → PULUMI_CONFIRM
