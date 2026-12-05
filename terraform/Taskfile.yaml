@@ -35,7 +35,7 @@ version: "3"
 #                         TERRAFORM_DIR              (default .terraform/tfplan);
 #                         `destroy:plan` and `destroy` use the same name with
 #                         .destroy appended
-#   CONFIRM               required by destroy: <TERRAFORM_DIR>:<workspace>
+#   TERRAFORM_CONFIRM     required by destroy: <TERRAFORM_DIR>:<workspace>
 # ─────────────────────────────────────────────────────────────────────────────
 # shell-verbatim: _TF_SH _TF_PLAN_FLAGS TERRAFORM_PLAN_FLAGS
 
@@ -56,7 +56,7 @@ vars:
   # A destruction is a file of its own, so `apply` can never pick it up and
   # `destroy` can never run a plan made for `apply`.
   _TF_DESTROY_PLAN: '{{._TF_PLAN}}.destroy'
-  # What CONFIRM is compared with: the directory, then the selected workspace.
+  # What TERRAFORM_CONFIRM is compared with: the directory, then the selected workspace.
   _TF_CONFIRM_SEP: ":"
   # The one name the CLI reads and writes the dependency lock under.
   _TF_LOCK_NAME: .terraform.lock.hcl
@@ -265,14 +265,14 @@ tasks:
           tf_save {{._TF_DESTROY_PLAN | q}} -destroy
 
   destroy:
-    desc: "Apply the destruction that destroy:plan saved — needs CONFIRM"
-    # CONFIRM must name the directory and the workspace selected in it. A
+    desc: "Apply the destruction that destroy:plan saved — needs TERRAFORM_CONFIRM"
+    # TERRAFORM_CONFIRM must name the directory and the workspace selected in it. A
     # prompt alone guards against not meaning it; it does nothing about
     # meaning it in the wrong workspace, and the selected workspace is ambient
     # state nobody re-reads before typing a command.
     requires:
-      vars: [CONFIRM]
-    prompt: "Apply the saved destruction {{._TF_DIR}}/{{._TF_DESTROY_PLAN}}: EVERY resource it lists, as CONFIRM={{.CONFIRM}} names them. This cannot be undone. Continue?"
+      vars: [TERRAFORM_CONFIRM]
+    prompt: "Apply the saved destruction {{._TF_DIR}}/{{._TF_DESTROY_PLAN}}: EVERY resource it lists, as TERRAFORM_CONFIRM={{.TERRAFORM_CONFIRM}} names them. This cannot be undone. Continue?"
     cmds:
       - task: _ready
       - cmd: |
@@ -281,8 +281,8 @@ tasks:
           tf_saved {{._TF_DESTROY_PLAN | q}} destroy:plan
           tf_init
           workspace=$(tf workspace show)
-          if [ {{.CONFIRM | q}} != {{print ._TF_DIR ._TF_CONFIRM_SEP | q}}"$workspace" ]; then
-            printf '%s terraform · CONFIRM does not name what this would destroy. It is <TERRAFORM_DIR>%s<workspace>: check which workspace is selected with %s workspace show\n' "{{._TF_ERR}}" {{._TF_CONFIRM_SEP | q}} {{._TF_BIN | q}} >&2
+          if [ {{.TERRAFORM_CONFIRM | q}} != {{print ._TF_DIR ._TF_CONFIRM_SEP | q}}"$workspace" ]; then
+            printf '%s terraform · TERRAFORM_CONFIRM does not name what this would destroy. It is <TERRAFORM_DIR>%s<workspace>: check which workspace is selected with %s workspace show\n' "{{._TF_ERR}}" {{._TF_CONFIRM_SEP | q}} {{._TF_BIN | q}} >&2
             exit 1
           fi
           tf_run_saved {{._TF_DESTROY_PLAN | q}}
