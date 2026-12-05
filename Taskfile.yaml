@@ -365,9 +365,14 @@ tasks:
       # as a fallback the old name would still be taken whenever it is set,
       # and a CONFIRM set that way confirms what nobody confirmed.
       #   tasklib:VERSION    → TASKLIB_VERSION
+      #   pulumi:STACK       → PULUMI_STACK
+      #   pulumi:CONFIRM     → PULUMI_CONFIRM
+      #   pulumi:TARGETS     → PULUMI_TARGETS
+      #   pulumi:OUTPUT      → PULUMI_OUTPUT
+      #   pulumi:SHOW_SECRETS → PULUMI_SHOW_SECRETS
       #   k8s:PORT           → K8S_PORT
       #   k8s:TARGET_PORT    → K8S_TARGET_PORT
-      API_REMOVED: "tasklib:VERSION"
+      API_REMOVED: "tasklib:VERSION pulumi:STACK pulumi:CONFIRM pulumi:TARGETS pulumi:OUTPUT pulumi:SHOW_SECRETS"
       # <module>:<INPUT> whose default changed on purpose, each with its
       # reason in a comment above it. A default is what every consumer who
       # never set the input runs with, so a changed one is named here and
