@@ -358,35 +358,7 @@ tasks:
       # <module>:<name> removed on purpose, each with its reason in a comment
       # above it, or <module>:* for a whole module. Empty again once the major
       # that removes them has shipped — check-api.sh reports a stale entry.
-      # Inputs given on the command line, renamed to carry their module's
-      # name. Task reads a Taskfile's own vars ahead of the command line's,
-      # so a consumer with a top-level var of the old name had that acted on
-      # instead: tasklib:bump moved every pin to the consumer's VERSION. Read
-      # as a fallback the old name would still be taken whenever it is set,
-      # and a CONFIRM set that way confirms what nobody confirmed. monorepo's
-      # TARGET went the same way, to MONOREPO_TARGET; check-api.sh reads a name
-      # a module's own tasks pass each other as no input, so it is not listed.
-      #   tasklib:VERSION    → TASKLIB_VERSION
-      #   pulumi:STACK       → PULUMI_STACK
-      #   pulumi:CONFIRM     → PULUMI_CONFIRM
-      #   pulumi:TARGETS     → PULUMI_TARGETS
-      #   pulumi:OUTPUT      → PULUMI_OUTPUT
-      #   pulumi:SHOW_SECRETS → PULUMI_SHOW_SECRETS
-      #   nomad:JOB          → NOMAD_JOB
-      #   nomad:FILE         → NOMAD_FILE
-      #   nomad:CONFIRM      → NOMAD_CONFIRM
-      #   helm:CONFIRM       → HELM_CONFIRM
-      #   helm:RELEASE       → HELM_RELEASE
-      #   terraform:CONFIRM  → TERRAFORM_CONFIRM
-      #   compose:SERVICE    → COMPOSE_SERVICE
-      #   github:REF         → GH_REF
-      #   github:REASON      → GH_REASON
-      #   packer:ONLY        → PACKER_ONLY
-      #   packer:EXCEPT      → PACKER_EXCEPT
-      #   security:BASE      → SECURITY_BASE
-      #   k8s:PORT           → K8S_PORT
-      #   k8s:TARGET_PORT    → K8S_TARGET_PORT
-      API_REMOVED: "tasklib:VERSION pulumi:STACK pulumi:CONFIRM pulumi:TARGETS pulumi:OUTPUT pulumi:SHOW_SECRETS nomad:JOB nomad:FILE nomad:CONFIRM helm:CONFIRM helm:RELEASE terraform:CONFIRM compose:SERVICE github:REF github:REASON packer:ONLY packer:EXCEPT security:BASE k8s:PORT k8s:TARGET_PORT"
+      API_REMOVED: ""
       # <module>:<INPUT> whose default changed on purpose, each with its
       # reason in a comment above it. A default is what every consumer who
       # never set the input runs with, so a changed one is named here and
