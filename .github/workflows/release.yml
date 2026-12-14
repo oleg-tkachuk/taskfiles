@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write # semantic-release only creates and pushes the tag — see release.config.cjs
+      contents: write # semantic-release only creates and pushes the tag — see .github/release/release.config.cjs
       actions: write # dispatches ci.yml for the tag it pushed — see the last step
     steps:
       # No persist-credentials: false here — semantic-release pushes the tag
@@ -79,16 +79,20 @@ jobs:
           CI_RUN: ${{ github.event.client_payload.ci_run_id }}
         run: node .github/ci/release-head.ts
 
-      # package.json/package-lock.json already pin semantic-release and its
-      # conventionalcommits preset, so this installs the exact versions
+      # .github/release/package.json and its lock already pin semantic-release
+      # and its conventionalcommits preset, so this installs the exact versions
       # committed to the repository rather than trusting a marketplace
       # action's own bundled pin. No install scripts: this checkout keeps its
       # write credentials in .git/config, and nothing in the lockfile needs
       # one — the same rule install.ts applies to every other job.
+      # From .github/release, where the config is: semantic-release reads it
+      # from its working directory, and git finds the repository from there.
       - if: steps.head.outputs.due == 'true'
+        working-directory: .github/release
         run: npm ci --ignore-scripts
 
       - if: steps.head.outputs.due == 'true'
+        working-directory: .github/release
         run: npx semantic-release --no-ci
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

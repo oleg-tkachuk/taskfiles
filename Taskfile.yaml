@@ -309,9 +309,9 @@ tasks:
   check:lockfile:
     desc: "Refuse a package.json its package-lock.json does not satisfy"
     # npm ci refuses a lock file that has fallen behind its package.json, and
-    # the root one is installed by release.yml alone, after a merge: a bump
-    # that moves package.json and leaves the lock passed every check on its
-    # pull request and then stopped every release.
+    # the one in .github/release is installed by release.yml alone, after a
+    # merge: a bump that moves package.json and leaves the lock passed every
+    # check on its pull request and then stopped every release.
     # Discovered, so a lock file added later is held to it too.
     vars:
       _LOCK_DIRS:

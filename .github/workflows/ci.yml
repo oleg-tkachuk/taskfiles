@@ -481,7 +481,7 @@ jobs:
   # in the pipeline instead of the release workflow's own name reused for a
   # job that only decides the MOMENT: every push to main whose checks passed
   # gets one, and semantic-release itself decides whether the commits since
-  # the last tag are release-worthy at all (see release.config.cjs).
+  # the last tag are release-worthy at all (see .github/release/release.config.cjs).
   #
   # `needs:` lists only jobs that also run on a push to main — the same ones
   # `gate` below needs. A job that runs on pull_request alone (there are none

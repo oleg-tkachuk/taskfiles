@@ -2,9 +2,9 @@
 # Report every package.json its package-lock.json does not satisfy.
 #
 # `npm ci` refuses to install from a lock file that has fallen behind its
-# package.json. The root one is installed by release.yml alone, after a merge:
-# a bump that moves package.json and leaves the lock where it was passes every
-# check on its pull request and then stops every release.
+# package.json. The one in .github/release is installed by release.yml alone,
+# after a merge: a bump that moves package.json and leaves the lock where it
+# was passes every check on its pull request and then stops every release.
 #
 # npm is asked, not imitated: this is `npm ci` itself, told to install
 # nothing. A lock that satisfies its package.json is passed from the two files
