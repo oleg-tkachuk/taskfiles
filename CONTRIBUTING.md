@@ -82,6 +82,12 @@ that is shell by contract — a command, verbatim flags — is declared on one
 line, `# shell-verbatim: _KUBECTL FLAGS`, and only those may go in unquoted.
 `check:quoting` holds every module to this.
 
+Every command in `cmds:` also passes shellcheck, one command at a time, with
+each `{{...}}` read as a plain word: `check:shell` runs it, and the codes that
+substitution alone produces are listed, with why, in
+[scripts/check-shell.sh](scripts/check-shell.sh). Locally a missing shellcheck
+is a warning; under CI it fails the gate.
+
 A status line starts with a marker variable — `_PREFIX_RUN`, `_OK`, `_SKIP`,
 `_WARN`, `_ERR` — inside quotes, since a marker holds spaces, and never with a
 glyph typed into it: see [Logging](docs/conventions.md#logging). `check:markers` holds
