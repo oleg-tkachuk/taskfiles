@@ -75,15 +75,15 @@
       "automerge": false
     },
     {
-      "description": "semantic-release and its plugins, in the root package.json, move together; a preset ahead of the analyzer it plugs into is the usual way a release run breaks. They run only in release.yml after a merge, so nothing on the pull request proves them.",
-      "matchFileNames": ["package.json"],
+      "description": "semantic-release and its plugins, in .github/release/package.json, move together; a preset ahead of the analyzer it plugs into is the usual way a release run breaks. They run only in release.yml after a merge, so nothing on the pull request proves them.",
+      "matchFileNames": [".github/release/package.json"],
       "groupName": "release tooling",
       "semanticCommitType": "build",
       "semanticCommitScope": "release"
     },
     {
       "description": "semantic-release stays below 26: 26.0.1 depends on pre-release versions of its own plugins — @semantic-release/core, commit-analyzer, npm and release-notes-generator. Lifted once a 26.x release depends on stable ones.",
-      "matchFileNames": ["package.json"],
+      "matchFileNames": [".github/release/package.json"],
       "matchPackageNames": ["semantic-release"],
       "allowedVersions": "<26"
     },

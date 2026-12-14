@@ -16,7 +16,7 @@ from merged PRs.
 Fully automatic — there is no command to run. Once a PR merges to `main` and
 every check passes, `ci.yml`'s `dispatch-release` job dispatches
 [`release.yml`](.github/workflows/release.yml), which runs `semantic-release`
-(config in [`release.config.cjs`](release.config.cjs)) against the commits
+(config in [`.github/release/release.config.cjs`](.github/release/release.config.cjs)) against the commits
 since the last tag. If any of them are release-worthy — see
 [What a version number promises](#what-a-version-number-promises) — it
 computes the next version, creates the tag and pushes it. If none are,
@@ -85,7 +85,7 @@ broken Taskfile. Adding a task or an input is a minor. A fix or a performance
 change is a patch. Documentation, CI, refactors, tests and other internal
 changes release nothing on their own — this is the plain
 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) preset
-in `release.config.cjs`, unmodified.
+in `.github/release/release.config.cjs`, unmodified.
 
 `semantic-release` reads that policy off the commits themselves, so a rename
 or removal needs to be marked as such: `!` after the type, or a `BREAKING

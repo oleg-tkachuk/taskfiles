@@ -22,8 +22,9 @@ Without them installed, the pre-commit hook fails loudly rather than passing
 silently — see [lefthook.yml](lefthook.yml) for what each hook checks and why.
 
 Releasing needs no local setup at all — it runs entirely in CI (see
-[RELEASE.md](RELEASE.md)). `package.json` exists only so that workflow
-installs the exact `semantic-release` version this repository has pinned.
+[RELEASE.md](RELEASE.md)). [`.github/release/`](.github/release/) holds its
+config and a `package.json` that exists only so that workflow installs the
+exact `semantic-release` version this repository has pinned.
 
 ## The gate
 
