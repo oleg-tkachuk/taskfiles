@@ -164,6 +164,12 @@ jobs:
           version: ${{ matrix.task == 'floor' && env.TASK_FLOOR || env.TASK_VERSION }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: 'Setup: shellcheck'
+        # task lint fails without it under CI. The Ubuntu image ships it; the
+        # macOS one is not promised to.
+        if: runner.os == 'macOS'
+        run: command -v shellcheck >/dev/null || brew install shellcheck
+
       - name: 'Setup: the CI scripts'
         uses: ./.github/actions/setup-ci
 
