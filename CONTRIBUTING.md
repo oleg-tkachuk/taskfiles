@@ -22,8 +22,9 @@ Without them installed, the pre-commit hook fails loudly rather than passing
 silently — see [lefthook.yml](lefthook.yml) for what each hook checks and why.
 
 Releasing needs no local setup at all — it runs entirely in CI (see
-[RELEASE.md](RELEASE.md)). `package.json` exists only so that workflow
-installs the exact `semantic-release` version this repository has pinned.
+[RELEASE.md](RELEASE.md)). [`.github/release/`](.github/release/) holds its
+config and a `package.json` that exists only so that workflow installs the
+exact `semantic-release` version this repository has pinned.
 
 ## The gate
 
@@ -72,7 +73,7 @@ same task fight each other. Multi-line bash blocks were the previous
 implementation; they are not the current one.
 
 Every module's variables are `_PREFIX_`-scoped internally (see
-[Variable scoping](README.md#variable-scoping)) — a bare name declared inside
+[Variable scoping](docs/conventions.md#variable-scoping)) — a bare name declared inside
 a module would shadow whatever the consumer set.
 
 A value that reaches a shell goes through `q`: `{{.NAME | q}}`, outside any
@@ -82,9 +83,15 @@ that is shell by contract — a command, verbatim flags — is declared on one
 line, `# shell-verbatim: _KUBECTL FLAGS`, and only those may go in unquoted.
 `check:quoting` holds every module to this.
 
+Every command in `cmds:` also passes shellcheck, one command at a time, with
+each `{{...}}` read as a plain word: `check:shell` runs it, and the codes that
+substitution alone produces are listed, with why, in
+[scripts/check-shell.sh](scripts/check-shell.sh). Locally a missing shellcheck
+is a warning; under CI it fails the gate.
+
 A status line starts with a marker variable — `_PREFIX_RUN`, `_OK`, `_SKIP`,
 `_WARN`, `_ERR` — inside quotes, since a marker holds spaces, and never with a
-glyph typed into it: see [Logging](README.md#logging). `check:markers` holds
+glyph typed into it: see [Logging](docs/conventions.md#logging). `check:markers` holds
 every module's definitions to one spelling. A task that prints `_RUN` prints
 `_OK` on success; `check:closed` refuses one that does not, unless it is
 `interactive: true` or carries a `# start-only: <reason>` comment.

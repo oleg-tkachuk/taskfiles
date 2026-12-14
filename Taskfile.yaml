@@ -68,6 +68,7 @@ tasks:
       - task: check:runtime
       - task: check:python
       - task: check:quoting
+      - task: check:shell
       - task: check:markers
       - task: check:closed
       - task: check:jq
@@ -173,6 +174,26 @@ tasks:
           bash scripts/check-quoting.sh {{.MODULE_FILES}} demo/Taskfile.yaml
           printf '%s\n' "{{._LIB_OK}} taskfiles · every value reaches the shell quoted"
 
+  check:shell:
+    desc: "Refuse a module command that shellcheck finds broken"
+    # Most of this library's shell is in `cmds:`, where nothing else lints it.
+    # Absent shellcheck it warns and skips, as check:ci-scripts does, except
+    # under CI. This file and demo/ are held to it too.
+    cmds:
+      - cmd: |-
+          set -eu
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            if [ -n "${CI:-}" ]; then
+              printf '%s\n' "{{._LIB_ERR}} taskfiles · shellcheck absent under CI, module commands not linted" >&2
+              exit 1
+            fi
+            printf '%s\n' "{{._LIB_WARN}} taskfiles · shellcheck absent, module commands not linted" >&2
+            exit 0
+          fi
+          bash scripts/check-shell.test.sh >/dev/null
+          bash scripts/check-shell.sh {{.MODULE_FILES}} Taskfile.yaml demo/Taskfile.yaml
+          printf '%s\n' "{{._LIB_OK}} taskfiles · shellcheck finds nothing in any module command"
+
   check:markers:
     desc: "Refuse a status marker that is not the library's glyph, word and separator"
     # A module cannot import another's variables, so each defines its own
@@ -265,8 +286,8 @@ tasks:
     # A script inside a workflow is checked by nothing and runs nowhere but CI.
     # Steps run `node .github/ci/<command>.ts` instead; one-command steps stay
     # inline. Node runs the TypeScript as it is, so tsc only checks it.
-    # shellcheck is best-effort: it warns rather than fails where it is not
-    # installed.
+    # shellcheck warns rather than fails where it is not installed, except
+    # under CI, which sets CI: a gate that skips itself there passes nothing.
     deps: [ci:install]
     cmds:
       - '{{print ._CI_DIR "/node_modules/.bin/tsc" | q}} -p {{._CI_DIR | q}}'
@@ -277,6 +298,9 @@ tasks:
       - cmd: |-
           if command -v shellcheck >/dev/null 2>&1; then
             shellcheck -S warning scripts/*.sh tests/*.sh tests/contracts/*.sh
+          elif [ -n "${CI:-}" ]; then
+            printf '%s\n' "{{._LIB_ERR}} taskfiles · shellcheck absent under CI, scripts/ and tests/ not linted" >&2
+            exit 1
           else
             printf '%s\n' "{{._LIB_WARN}} taskfiles · shellcheck absent, scripts/ and tests/ not linted" >&2
           fi
@@ -285,9 +309,9 @@ tasks:
   check:lockfile:
     desc: "Refuse a package.json its package-lock.json does not satisfy"
     # npm ci refuses a lock file that has fallen behind its package.json, and
-    # the root one is installed by release.yml alone, after a merge: a bump
-    # that moves package.json and leaves the lock passed every check on its
-    # pull request and then stopped every release.
+    # the one in .github/release is installed by release.yml alone, after a
+    # merge: a bump that moves package.json and leaves the lock passed every
+    # check on its pull request and then stopped every release.
     # Discovered, so a lock file added later is held to it too.
     vars:
       _LOCK_DIRS:
@@ -343,7 +367,11 @@ tasks:
           for f in $(awk '{ s = $0; while (match(s, /[(]([a-z0-9-]+\/)+README[.]md[)]/)) { print substr(s, RSTART + 1, RLENGTH - 2); s = substr(s, RSTART + RLENGTH) } }' README.md | sort -u); do
             [ -f "$f" ] || { printf '%s\n' "{{._LIB_ERR}} taskfiles · README.md links $f, which is not in the repo" >&2; fail=1; }
           done
-          [ "$fail" = 0 ] && printf '%s\n' "{{._LIB_OK}} taskfiles · every module has a README and the index links it"
+          # The Task floor CI tests at is the one the README promises.
+          floor=$(yq '.env.TASK_FLOOR' .github/workflows/ci.yml | awk -F. '{ print $1 "." $2 }')
+          FLOOR="**$floor+**" awk 'index($0, ENVIRON["FLOOR"]) { found = 1 } END { exit !found }' README.md || {
+            printf '%s\n' "{{._LIB_ERR}} taskfiles · README.md does not say Task **$floor+**, the TASK_FLOOR ci.yml tests at" >&2; fail=1; }
+          [ "$fail" = 0 ] && printf '%s\n' "{{._LIB_OK}} taskfiles · every module has a README and the index links it, at the Task floor CI tests"
           exit "$fail"
 
   check:api:
@@ -358,35 +386,7 @@ tasks:
       # <module>:<name> removed on purpose, each with its reason in a comment
       # above it, or <module>:* for a whole module. Empty again once the major
       # that removes them has shipped — check-api.sh reports a stale entry.
-      # Inputs given on the command line, renamed to carry their module's
-      # name. Task reads a Taskfile's own vars ahead of the command line's,
-      # so a consumer with a top-level var of the old name had that acted on
-      # instead: tasklib:bump moved every pin to the consumer's VERSION. Read
-      # as a fallback the old name would still be taken whenever it is set,
-      # and a CONFIRM set that way confirms what nobody confirmed. monorepo's
-      # TARGET went the same way, to MONOREPO_TARGET; check-api.sh reads a name
-      # a module's own tasks pass each other as no input, so it is not listed.
-      #   tasklib:VERSION    → TASKLIB_VERSION
-      #   pulumi:STACK       → PULUMI_STACK
-      #   pulumi:CONFIRM     → PULUMI_CONFIRM
-      #   pulumi:TARGETS     → PULUMI_TARGETS
-      #   pulumi:OUTPUT      → PULUMI_OUTPUT
-      #   pulumi:SHOW_SECRETS → PULUMI_SHOW_SECRETS
-      #   nomad:JOB          → NOMAD_JOB
-      #   nomad:FILE         → NOMAD_FILE
-      #   nomad:CONFIRM      → NOMAD_CONFIRM
-      #   helm:CONFIRM       → HELM_CONFIRM
-      #   helm:RELEASE       → HELM_RELEASE
-      #   terraform:CONFIRM  → TERRAFORM_CONFIRM
-      #   compose:SERVICE    → COMPOSE_SERVICE
-      #   github:REF         → GH_REF
-      #   github:REASON      → GH_REASON
-      #   packer:ONLY        → PACKER_ONLY
-      #   packer:EXCEPT      → PACKER_EXCEPT
-      #   security:BASE      → SECURITY_BASE
-      #   k8s:PORT           → K8S_PORT
-      #   k8s:TARGET_PORT    → K8S_TARGET_PORT
-      API_REMOVED: "tasklib:VERSION pulumi:STACK pulumi:CONFIRM pulumi:TARGETS pulumi:OUTPUT pulumi:SHOW_SECRETS nomad:JOB nomad:FILE nomad:CONFIRM helm:CONFIRM helm:RELEASE terraform:CONFIRM compose:SERVICE github:REF github:REASON packer:ONLY packer:EXCEPT security:BASE k8s:PORT k8s:TARGET_PORT"
+      API_REMOVED: ""
       # <module>:<INPUT> whose default changed on purpose, each with its
       # reason in a comment above it. A default is what every consumer who
       # never set the input runs with, so a changed one is named here and

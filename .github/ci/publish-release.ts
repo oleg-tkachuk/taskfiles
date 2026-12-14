@@ -29,7 +29,7 @@ export interface History {
   commits: Commit[];
 }
 
-// TAG_PATTERN is the glob a release tag matches, as release.config.cjs names
+// TAG_PATTERN is the glob a release tag matches, as .github/release/release.config.cjs names
 // them.
 const TAG_PATTERN = "v[0-9]*";
 // FIELD and RECORD separate what git log prints: no commit message holds

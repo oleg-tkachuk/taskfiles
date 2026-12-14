@@ -37,34 +37,72 @@ report() { printf '%s\n' "$*"; found=1; }
 json() { yq -p json -o tsv "$1" "$CONFIG"; }
 
 # ─── every annotated pin is matched, and every pin is annotated ─────────────
+# A manager that names its datasource in a template rather than in a
+# `# renovate:` comment reads pins that carry no annotation; it is checked in
+# the next section instead.
+ANNOTATED='.customManagers[] | select(has("datasourceTemplate") | not)'
+TEMPLATED='.customManagers[] | select(has("datasourceTemplate"))'
+
+files=$(git ls-files 2>/dev/null || find . -type f | awk '{ sub(/^\.\//, ""); print }')
+
 # One per line; no mapfile, which macOS's bash 3.2 does not have.
-patterns=$(json '.customManagers[].managerFilePatterns[] | sub("^/"; "") | sub("/$"; "")')
-regexes=$(json '.customManagers[].matchStrings[]')
+patterns=$(json "$ANNOTATED | .managerFilePatterns[] | sub(\"^/\"; \"\") | sub(\"/\$\"; \"\")")
+regexes=$(json "$ANNOTATED | .matchStrings[]")
+
+# matches <pattern list> <file>: does any pattern in the list match the path?
+matches() {
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    if FILE=$2 RE=$p perl -e 'exit($ENV{FILE} =~ /$ENV{RE}/ ? 0 : 1)'; then return 0; fi
+  done <<< "$1"
+  return 1
+}
+
+# count <regex list> <file>: how many times the expressions match the file.
+count() {
+  total=0
+  while IFS= read -r re; do
+    [ -n "$re" ] || continue
+    n=$(RE=$re perl -0777 -ne 'my $n = 0; $n++ while /$ENV{RE}/g; print $n' "$2")
+    total=$((total + n))
+  done <<< "$1"
+  printf '%s\n' "$total"
+}
 
 # The patterns and expressions below are Renovate's own, written for a regex
 # engine with named groups and lazy quantifiers. awk has neither, so they are
 # matched with perl; everything else here reads text with awk.
-for file in $(git ls-files 2>/dev/null || find . -type f | awk '{ sub(/^\.\//, ""); print }'); do
-  managed=false
-  while IFS= read -r p; do
-    [ -n "$p" ] || continue
-    if FILE=$file RE=$p perl -e 'exit($ENV{FILE} =~ /$ENV{RE}/ ? 0 : 1)'; then managed=true; break; fi
-  done <<< "$patterns"
-  [ "$managed" = true ] || continue
+for file in $files; do
+  matches "$patterns" "$file" || continue
 
   annotated=$(ANN=$ANNOTATION awk 'index($0, ENVIRON["ANN"]) { n++ } END { print n + 0 }' "$file")
-  matched=0
-  while IFS= read -r re; do
-    [ -n "$re" ] || continue
-    n=$(RE=$re perl -0777 -ne 'my $n = 0; $n++ while /$ENV{RE}/g; print $n' "$file")
-    matched=$((matched + n))
-  done <<< "$regexes"
+  matched=$(count "$regexes" "$file")
   [ "$matched" = "$annotated" ] || report "$file: $annotated annotated pin(s), $matched matched by $CONFIG's customManagers"
 
   bare=$(PIN_RE=$PIN_RE ANN=$ANNOTATION F=$file awk '
     $0 ~ ENVIRON["PIN_RE"] && index(prev, ENVIRON["ANN"]) == 0 { printf "%s:%d: a pin with no `%s` comment above it\n", ENVIRON["F"], NR, ENVIRON["ANN"] }
     { prev = $0 }' "$file")
   [ -z "$bare" ] || report "$bare"
+done
+
+# ─── every templated manager still finds its pins ───────────────────────────
+# No annotation to count against, so the floor is one: a file the manager is
+# pointed at that its expressions no longer match is a pin left behind, and a
+# manager pointed at no file at all has lost its pattern.
+n_templated=$(json "[$TEMPLATED] | length")
+i=0
+while [ "$i" -lt "$n_templated" ]; do
+  tpatterns=$(json "[$TEMPLATED][$i] | .managerFilePatterns[] | sub(\"^/\"; \"\") | sub(\"/\$\"; \"\")")
+  tregexes=$(json "[$TEMPLATED][$i] | .matchStrings[]")
+  tname=$(json "[$TEMPLATED][$i] | .description // \"customManagers (templated) #$i\"" | cut -c1-60)
+  seen=0
+  for file in $files; do
+    matches "$tpatterns" "$file" || continue
+    seen=1
+    [ "$(count "$tregexes" "$file")" -gt 0 ] || report "$file: no pin matched by $CONFIG's customManager \"$tname…\""
+  done
+  [ "$seen" = 1 ] || report "$CONFIG: customManager \"$tname…\" matches no file in the repository"
+  i=$((i + 1))
 done
 
 # ─── every post-upgrade command is allowed ──────────────────────────────────

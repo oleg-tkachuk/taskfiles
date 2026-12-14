@@ -12,7 +12,7 @@ version: "3"
 # ── Inputs ───────────────────────────────────────────────────────────────────
 # Pass these at the include's own `vars:`, not the consumer's top-level
 # `vars:`. In a repository with more than one component the top level is
-# shared with every other component — see README.md#variable-scoping.
+# shared with every other component — see docs/conventions.md#variable-scoping.
 #
 #   PROJECT_NAME    the label in every log line
 #   PY              interpreter to build the venv on (default: uv's choice)
@@ -74,7 +74,7 @@ tasks:
     #
     # PY is the line that earned it. It pins the interpreter uv builds the
     # venv on, it is an input, and in a monorepo a sibling component's
-    # top-level `vars:` can supply it (see README.md#variable-scoping) — so
+    # top-level `vars:` can supply it (see docs/conventions.md#variable-scoping) — so
     # the version a venv is built on is not always the one this component
     # wrote down. Nothing else prints it.
     cmds:

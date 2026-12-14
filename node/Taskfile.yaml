@@ -9,7 +9,7 @@ version: "3"
 # ── Inputs ───────────────────────────────────────────────────────────────────
 # Pass these at the include's own `vars:`, not the consumer's top-level
 # `vars:`. In a repository with more than one component the top level is
-# shared with every other component — see README.md#variable-scoping.
+# shared with every other component — see docs/conventions.md#variable-scoping.
 #
 #   PROJECT_NAME   label in log lines
 #   PM             package manager        (default pnpm; pass npm for npm ci)
@@ -190,7 +190,7 @@ tasks:
     # The lockfile check is the one that earned this task. PM is an input, so
     # the manager that runs is the consumer's answer — and in a monorepo a
     # sibling component's top-level `vars:` can supply it (see
-    # README.md#variable-scoping). An `npm install` over a pnpm tree does not
+    # docs/conventions.md#variable-scoping). An `npm install` over a pnpm tree does not
     # say so: npm walks the symlink farm and dies inside its own tree builder
     # with "Cannot read properties of null (reading 'matches')", naming
     # neither the manager nor where it came from. One line here would have.

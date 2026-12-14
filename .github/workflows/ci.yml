@@ -52,6 +52,12 @@ env:
   # starts publishing again.
   # renovate: datasource=github-releases depName=go-task/task extractVersion=^v(?<version>.*)$
   TASK_VERSION: 3.55.0
+  # The oldest Task the README promises to support, run beside TASK_VERSION in
+  # Lint and Consumer smoke so the floor is tested rather than assumed.
+  # Deliberately not a *_VERSION key: Renovate must not move a floor, which
+  # only moves when the README's "Requires Task" line does. `task
+  # check:readme` holds the two equal.
+  TASK_FLOOR: 3.54.0
   # What every checkout below resolves: the dispatched tag when there is one,
   # otherwise whatever triggered this run. workflow_dispatch's own
   # `github.ref` stays the branch picked in the "Run workflow" UI even when
@@ -130,6 +136,14 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        # One more run at the oldest supported Task. An `include:` adds a
+        # combination without renaming the two above, which branch
+        # protection requires by name. ubuntu-24.04 rather than
+        # ubuntu-latest: an include that only adds a key to an existing
+        # combination is merged into it instead of becoming a new one.
+        include:
+          - os: ubuntu-24.04
+            task: floor
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -147,8 +161,14 @@ jobs:
       - name: 'Setup: Task'
         uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
-          version: ${{ env.TASK_VERSION }}
+          version: ${{ matrix.task == 'floor' && env.TASK_FLOOR || env.TASK_VERSION }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 'Setup: shellcheck'
+        # task lint fails without it under CI. The Ubuntu image ships it; the
+        # macOS one is not promised to.
+        if: runner.os == 'macOS'
+        run: command -v shellcheck >/dev/null || brew install shellcheck
 
       - name: 'Setup: the CI scripts'
         uses: ./.github/actions/setup-ci
@@ -170,7 +190,7 @@ jobs:
       # renovate: datasource=docker depName=aquasec/trivy
       TRIVY_VERSION: 0.77.0
       # renovate: datasource=docker depName=hadolint/hadolint
-      HADOLINT_VERSION: v2.15.1
+      HADOLINT_VERSION: v2.16.1
       # renovate: datasource=docker depName=zricethezav/gitleaks
       GITLEAKS_VERSION: v8.30.1
       # renovate: datasource=docker depName=bridgecrew/checkov
@@ -180,7 +200,7 @@ jobs:
       # renovate: datasource=docker depName=ghcr.io/opentofu/opentofu
       OPENTOFU_VERSION: 1.13.11
       # renovate: datasource=docker depName=pulumi/pulumi-base
-      PULUMI_VERSION: 3.279.0
+      PULUMI_VERSION: 3.280.0
       # renovate: datasource=docker depName=hashicorp/nomad
       NOMAD_VERSION: 2.1.1
       # renovate: datasource=docker depName=hashicorp/packer
@@ -189,7 +209,7 @@ jobs:
       # renovate: datasource=github-releases depName=kubernetes-sigs/kind
       KIND_VERSION: v0.33.0
       # renovate: datasource=github-releases depName=kubernetes/kubernetes
-      KUBECTL_VERSION: v1.37.3
+      KUBECTL_VERSION: v1.37.4
       # kind names the context kind-<cluster>.
       CONTRACTS_KUBE_CONTEXT: kind-contracts
     steps:
@@ -242,6 +262,14 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        # One more run at the oldest supported Task. An `include:` adds a
+        # combination without renaming the two above, which branch
+        # protection requires by name. ubuntu-24.04 rather than
+        # ubuntu-latest: an include that only adds a key to an existing
+        # combination is merged into it instead of becoming a new one.
+        include:
+          - os: ubuntu-24.04
+            task: floor
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -259,7 +287,7 @@ jobs:
         if: needs.changes.outputs.smoke_skippable != 'true'
         uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
-          version: ${{ env.TASK_VERSION }}
+          version: ${{ matrix.task == 'floor' && env.TASK_FLOOR || env.TASK_VERSION }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: 'Setup: Go'
@@ -453,7 +481,7 @@ jobs:
   # in the pipeline instead of the release workflow's own name reused for a
   # job that only decides the MOMENT: every push to main whose checks passed
   # gets one, and semantic-release itself decides whether the commits since
-  # the last tag are release-worthy at all (see release.config.cjs).
+  # the last tag are release-worthy at all (see .github/release/release.config.cjs).
   #
   # `needs:` lists only jobs that also run on a push to main — the same ones
   # `gate` below needs. A job that runs on pull_request alone (there are none
