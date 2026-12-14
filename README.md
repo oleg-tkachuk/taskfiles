@@ -77,7 +77,7 @@ version: "3"
 silent: true
 
 vars:
-  TASKLIB: 'https://github.com/oleg-tkachuk/taskfiles.git//%s?ref=v14.6.0'
+  TASKLIB: 'https://github.com/oleg-tkachuk/taskfiles.git//%s?ref=v16.0.0'
   PROJECT_NAME: '{{.PROJECT_NAME | default "orders-api"}}'
   IMAGE_NAMESPACE: '{{.IMAGE_NAMESPACE | default "acme"}}'
   K8S_NAMESPACE: '{{.K8S_NAMESPACE | default "acme"}}'
@@ -720,7 +720,7 @@ you — leaves a lock in `.task/remote/`:
 Task refuses to run when the content behind that ref no longer matches it:
 
 ```
-task: Taskfile "...//go?ref=v14.6.0" not trusted by user
+task: Taskfile "...//go?ref=v16.0.0" not trusted by user
 ```
 
 That is the only thing standing between a moved tag and your build, so commit

@@ -33,6 +33,16 @@
         "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+?)(?: extractVersion=(?<extractVersion>\\S+?))?\\s+[A-Z0-9_]+_VERSION:\\s*(?<currentValue>\\S+)",
         "# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+?)\\s+run: uvx \\S+?@(?<currentValue>\\S+)"
       ]
+    },
+    {
+      "description": "The tag the documentation tells a consumer to pin: the quick-start in README.md, the error it quotes, and the remote form in demo/Taskfile.yaml's header. No `# renovate:` comment, because a copied example should not carry one; the datasource is in the template instead, and scripts/check-renovate.sh asserts each file still holds a pin this matches. Without it the example stays on whatever tag it was written against while releases move on.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^README\\.md$/", "/^demo/Taskfile\\.yaml$/"],
+      "matchStrings": [
+        "//[a-z%/-]*\\?ref=(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "oleg-tkachuk/taskfiles"
     }
   ],
 
@@ -94,6 +104,18 @@
       "matchFileNames": ["demo/**"],
       "matchPackageNames": ["golang", "go"],
       "groupName": "demo go toolchain"
+    },
+    {
+      "description": "The documented example pin, after the demo rule so it wins there. docs, not fix or feat: moving an example releases nothing. A minor or patch merges itself, since Lint checks README.md on the pull request; a major waits for a person, because the example may use an input that release renamed.",
+      "matchDepNames": ["oleg-tkachuk/taskfiles"],
+      "groupName": "documented pin",
+      "semanticCommitType": "docs",
+      "semanticCommitScope": "readme"
+    },
+    {
+      "matchDepNames": ["oleg-tkachuk/taskfiles"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "automerge": true
     }
   ]
 }
