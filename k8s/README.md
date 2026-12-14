@@ -128,7 +128,7 @@ The order, most specific first: the call's value when it is not empty, the
 include's, the default. A `PROJECT_NAME` on the call names the Deployment as
 well, unless a `K8S_DEPLOYMENT_NAME` is given on the call or at the include.
 An empty value on the call turns nothing off — it falls back, as
-[an empty value does everywhere](../README.md#an-empty-value-turns-nothing-off).
+[an empty value does everywhere](../docs/conventions.md#an-empty-value-turns-nothing-off).
 
 This is the `vars:` of a `task:` call, not the command line: Task ranks an
 include's `vars:` above the command line, so `task k8s:restart

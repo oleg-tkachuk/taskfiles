@@ -86,7 +86,7 @@ scripts the tasks wrap.
 The lockfile line is why the task exists. `PM` is an input, so the manager is
 the consumer's answer — and in a monorepo a sibling component's top-level
 `vars:` can supply it (see the library
-[README](../README.md#variable-scoping)). An `npm install` over a pnpm tree
+[README](../docs/conventions.md#variable-scoping)). An `npm install` over a pnpm tree
 does not announce itself: npm walks the symlink farm and dies inside its own
 tree builder with `Cannot read properties of null (reading 'matches')`, naming
 neither the manager nor where it came from.

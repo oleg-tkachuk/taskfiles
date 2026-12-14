@@ -11,7 +11,7 @@ version: "3"
 #
 # ── Inputs ───────────────────────────────────────────────────────────────────
 # Pass these at the include's own `vars:`, not the consumer's top-level
-# `vars:` — see README.md#variable-scoping.
+# `vars:` — see docs/conventions.md#variable-scoping.
 #
 #   GH_REPO      owner/name           (default: the origin remote)
 #   GH_BRANCH    protected branch     (default: main)

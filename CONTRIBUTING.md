@@ -72,7 +72,7 @@ same task fight each other. Multi-line bash blocks were the previous
 implementation; they are not the current one.
 
 Every module's variables are `_PREFIX_`-scoped internally (see
-[Variable scoping](README.md#variable-scoping)) — a bare name declared inside
+[Variable scoping](docs/conventions.md#variable-scoping)) — a bare name declared inside
 a module would shadow whatever the consumer set.
 
 A value that reaches a shell goes through `q`: `{{.NAME | q}}`, outside any
@@ -84,7 +84,7 @@ line, `# shell-verbatim: _KUBECTL FLAGS`, and only those may go in unquoted.
 
 A status line starts with a marker variable — `_PREFIX_RUN`, `_OK`, `_SKIP`,
 `_WARN`, `_ERR` — inside quotes, since a marker holds spaces, and never with a
-glyph typed into it: see [Logging](README.md#logging). `check:markers` holds
+glyph typed into it: see [Logging](docs/conventions.md#logging). `check:markers` holds
 every module's definitions to one spelling. A task that prints `_RUN` prints
 `_OK` on success; `check:closed` refuses one that does not, unless it is
 `interactive: true` or carries a `# start-only: <reason>` comment.

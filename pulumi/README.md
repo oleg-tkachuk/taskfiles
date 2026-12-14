@@ -35,7 +35,7 @@ component's directory. Tasks then read `pulumi:<task>`.
 ## Inputs
 
 At the include's own `vars:` — see
-[Variable scoping](../README.md#variable-scoping) — or on a `task:` call, as
+[Variable scoping](../docs/conventions.md#variable-scoping) — or on a `task:` call, as
 [One include, several projects](#one-include-several-projects) shows:
 
 | Var | Default | Meaning |
@@ -88,7 +88,7 @@ tasks:
 
 The order, most specific first: the call's value when it is not empty, the
 include's, the default. An empty value on the call turns nothing off — it
-falls back, as [an empty value does everywhere](../README.md#an-empty-value-turns-nothing-off).
+falls back, as [an empty value does everywhere](../docs/conventions.md#an-empty-value-turns-nothing-off).
 
 This is the `vars:` of a `task:` call, not the command line. `task
 pulumi:plan PULUMI_DIR=…` reaches the module only when the include sets no
@@ -129,14 +129,14 @@ whole — the two are not merged — and an empty one falls back to it.
 No value is printed: the module says which word it refused by its place in
 the list, and holds the list in a `secret: true` var, so `task --verbose` and
 `task --dry` print `*****` for it. The name *you* pass it under is yours to
-mark the same way — see [Secrets are marked](../README.md#secrets-are-marked):
+mark the same way — see [Secrets are marked](../docs/conventions.md#secrets-are-marked):
 `task --summary` lists a call's vars under their own names, and one typed on
 the command line cannot be marked at all. Keep a credential in a var of your
 own that is.
 
 This is an input of this module alone, not a convention of the library.
 Everywhere else a per-run setting is a flag, and
-[every tool invocation takes flags](../README.md#every-tool-invocation-takes-flags);
+[every tool invocation takes flags](../docs/conventions.md#every-tool-invocation-takes-flags);
 here the thing being configured is the consumer's own program, which the CLI
 has no flag for.
 
