@@ -18,7 +18,9 @@ fixture() {
   mkdir -p "$work/repo/.github/workflows"
   cp "$repo/.github/renovate.json" "$repo/.github/release.yml" "$work/repo/.github/"
   cp "$repo/.github/workflows/renovate.yml" "$repo/.github/workflows/ci.yml" "$work/repo/.github/workflows/"
-  cp "$repo/lefthook.yml" "$work/repo/"
+  cp "$repo/lefthook.yml" "$repo/README.md" "$work/repo/"
+  mkdir -p "$work/repo/demo"
+  cp "$repo/demo/Taskfile.yaml" "$work/repo/demo/"
 }
 
 # expect <reported|clean> <name> <shell run inside the fixture before the check>
@@ -55,6 +57,10 @@ expect reported exit-code-dropped \
   'perl -0pi -e "s/\n\s+RENOVATE_EXIT_CODE_FOR_ERRORS: [^\n]*//" .github/workflows/renovate.yml'
 expect reported exit-code-off \
   'perl -0pi -e "s/(RENOVATE_EXIT_CODE_FOR_ERRORS: )[^\n]*/\$1\x27false\x27/" .github/workflows/renovate.yml'
+expect reported documented-pin-not-matched \
+  'perl -pi -e "s/\\?ref=v[0-9.]+/?ref=main/g" demo/Taskfile.yaml'
+expect reported documented-pin-manager-lost \
+  'rm README.md demo/Taskfile.yaml'
 expect reported label-in-release-notes \
   'yq -i ".changelog.exclude.labels -= [\"dependencies\"]" .github/release.yml'
 
