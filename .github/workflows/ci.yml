@@ -52,6 +52,12 @@ env:
   # starts publishing again.
   # renovate: datasource=github-releases depName=go-task/task extractVersion=^v(?<version>.*)$
   TASK_VERSION: 3.55.0
+  # The oldest Task the README promises to support, run beside TASK_VERSION in
+  # Lint and Consumer smoke so the floor is tested rather than assumed.
+  # Deliberately not a *_VERSION key: Renovate must not move a floor, which
+  # only moves when the README's "Requires Task" line does. `task
+  # check:readme` holds the two equal.
+  TASK_FLOOR: 3.54.0
   # What every checkout below resolves: the dispatched tag when there is one,
   # otherwise whatever triggered this run. workflow_dispatch's own
   # `github.ref` stays the branch picked in the "Run workflow" UI even when
@@ -130,6 +136,14 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        # One more run at the oldest supported Task. An `include:` adds a
+        # combination without renaming the two above, which branch
+        # protection requires by name. ubuntu-24.04 rather than
+        # ubuntu-latest: an include that only adds a key to an existing
+        # combination is merged into it instead of becoming a new one.
+        include:
+          - os: ubuntu-24.04
+            task: floor
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -147,7 +161,7 @@ jobs:
       - name: 'Setup: Task'
         uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
-          version: ${{ env.TASK_VERSION }}
+          version: ${{ matrix.task == 'floor' && env.TASK_FLOOR || env.TASK_VERSION }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: 'Setup: the CI scripts'
@@ -242,6 +256,14 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        # One more run at the oldest supported Task. An `include:` adds a
+        # combination without renaming the two above, which branch
+        # protection requires by name. ubuntu-24.04 rather than
+        # ubuntu-latest: an include that only adds a key to an existing
+        # combination is merged into it instead of becoming a new one.
+        include:
+          - os: ubuntu-24.04
+            task: floor
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -259,7 +281,7 @@ jobs:
         if: needs.changes.outputs.smoke_skippable != 'true'
         uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
         with:
-          version: ${{ env.TASK_VERSION }}
+          version: ${{ matrix.task == 'floor' && env.TASK_FLOOR || env.TASK_VERSION }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: 'Setup: Go'

@@ -343,7 +343,11 @@ tasks:
           for f in $(awk '{ s = $0; while (match(s, /[(]([a-z0-9-]+\/)+README[.]md[)]/)) { print substr(s, RSTART + 1, RLENGTH - 2); s = substr(s, RSTART + RLENGTH) } }' README.md | sort -u); do
             [ -f "$f" ] || { printf '%s\n' "{{._LIB_ERR}} taskfiles · README.md links $f, which is not in the repo" >&2; fail=1; }
           done
-          [ "$fail" = 0 ] && printf '%s\n' "{{._LIB_OK}} taskfiles · every module has a README and the index links it"
+          # The Task floor CI tests at is the one the README promises.
+          floor=$(yq '.env.TASK_FLOOR' .github/workflows/ci.yml | awk -F. '{ print $1 "." $2 }')
+          FLOOR="**$floor+**" awk 'index($0, ENVIRON["FLOOR"]) { found = 1 } END { exit !found }' README.md || {
+            printf '%s\n' "{{._LIB_ERR}} taskfiles · README.md does not say Task **$floor+**, the TASK_FLOOR ci.yml tests at" >&2; fail=1; }
+          [ "$fail" = 0 ] && printf '%s\n' "{{._LIB_OK}} taskfiles · every module has a README and the index links it, at the Task floor CI tests"
           exit "$fail"
 
   check:api:
