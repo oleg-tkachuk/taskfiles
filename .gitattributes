@@ -44,7 +44,8 @@
 # lock moved", not line by line.
 package-lock.json linguist-generated=true
 
-# CHANGELOG.md gets no rule, though its 48,641 bytes look the part. It is not
+# docs/changelog-to-5.4.0.md (CHANGELOG.md before it moved) gets no rule,
+# though its 48,641 bytes look the part. It is not
 # output: RELEASE.md calls it a frozen historical record through 5.4.0, the
 # last version cut by hand, and it has not moved since the automation landed.
 # Release notes are built from merged pull requests now — see

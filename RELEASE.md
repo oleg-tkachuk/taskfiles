@@ -72,9 +72,10 @@ notes open with it, under the pull request's title. Whoever writes the change
 writes it there, once — a default that moved, a check that became stricter, a
 tool now picked up from `PATH`. "None" leaves the pull request out.
 
-There is no hand-written changelog to keep in sync with
-that: [CHANGELOG.md](CHANGELOG.md) is a frozen historical record through
-5.4.0, the last version cut by hand before this workflow existed.
+There is no hand-written changelog to keep in sync with that:
+[docs/changelog-to-5.4.0.md](docs/changelog-to-5.4.0.md) is a frozen
+historical record through 5.4.0, the last version cut by hand before this
+workflow existed, and CHANGELOG.md only points at it and at the releases page.
 
 ## What a version number promises
 
