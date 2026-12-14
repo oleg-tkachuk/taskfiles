@@ -125,7 +125,7 @@ this component resolved:
 `PY` is the line worth having. It names the interpreter the deployed image
 runs, it is an input, and in a monorepo a sibling component's top-level
 `vars:` can supply it (see the library
-[README](../README.md#variable-scoping)) — so the version a venv is built on
+[README](../docs/conventions.md#variable-scoping)) — so the version a venv is built on
 is not always the one this component wrote down. Nothing else prints it.
 
 Under uv an unset `PY` is a supported answer, not a gap: uv reads

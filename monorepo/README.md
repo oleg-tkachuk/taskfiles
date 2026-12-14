@@ -82,7 +82,7 @@ are all defined in terms of it.
 A root Taskfile that *includes* its components is different: their top-level
 `vars:` land in one pool, and a name one component declares is what every
 other component's includes read — see
-[Variable scoping](../README.md#variable-scoping). `doctor` reads the root's
+[Variable scoping](../docs/conventions.md#variable-scoping). `doctor` reads the root's
 local includes and names each var some of them declare and others do not, and
 each var several declare with different values:
 
@@ -124,7 +124,7 @@ tasks:
 ```
 
 The measurements, and what changes for someone used to an include, are in
-[A monorepo runs its components](../README.md#a-monorepo-runs-its-components-it-does-not-include-them).
+[A monorepo runs its components](../docs/conventions.md#a-monorepo-runs-its-components-it-does-not-include-them).
 
 ## A component that is not there
 

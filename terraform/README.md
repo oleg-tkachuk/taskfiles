@@ -42,7 +42,7 @@ component's directory. Tasks then read `terraform:<task>`.
 | `TERRAFORM_CONFIRM` | — | Required by `destroy`: `<TERRAFORM_DIR>:<workspace>` |
 
 Pass them at the include's own `vars:` — see
-[Variable scoping](../README.md#variable-scoping).
+[Variable scoping](../docs/conventions.md#variable-scoping).
 
 ## The CLI's version
 

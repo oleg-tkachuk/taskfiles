@@ -36,7 +36,7 @@ component's directory. Tasks then read `nomad:<task>`.
 ## Inputs
 
 At the include's own `vars:` — see
-[Variable scoping](../README.md#variable-scoping):
+[Variable scoping](../docs/conventions.md#variable-scoping):
 
 | Var | Default | Meaning |
 |---|---|---|
