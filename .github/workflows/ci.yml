@@ -198,7 +198,7 @@ jobs:
       # renovate: datasource=docker depName=hashicorp/terraform
       TERRAFORM_VERSION: 1.17.3
       # renovate: datasource=docker depName=ghcr.io/opentofu/opentofu
-      OPENTOFU_VERSION: 1.13.11
+      OPENTOFU_VERSION: 1.13.13
       # renovate: datasource=docker depName=pulumi/pulumi-base
       PULUMI_VERSION: 3.280.0
       # renovate: datasource=docker depName=hashicorp/nomad
