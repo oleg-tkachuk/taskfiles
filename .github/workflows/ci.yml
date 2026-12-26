@@ -190,17 +190,17 @@ jobs:
       # renovate: datasource=docker depName=aquasec/trivy
       TRIVY_VERSION: 0.77.0
       # renovate: datasource=docker depName=hadolint/hadolint
-      HADOLINT_VERSION: v2.16.1
+      HADOLINT_VERSION: v2.17.0
       # renovate: datasource=docker depName=zricethezav/gitleaks
       GITLEAKS_VERSION: v8.30.1
       # renovate: datasource=docker depName=bridgecrew/checkov
-      CHECKOV_VERSION: 3.4.14
+      CHECKOV_VERSION: 3.4.17
       # renovate: datasource=docker depName=hashicorp/terraform
       TERRAFORM_VERSION: 1.17.3
       # renovate: datasource=docker depName=ghcr.io/opentofu/opentofu
-      OPENTOFU_VERSION: 1.13.11
+      OPENTOFU_VERSION: 1.13.13
       # renovate: datasource=docker depName=pulumi/pulumi-base
-      PULUMI_VERSION: 3.280.0
+      PULUMI_VERSION: 3.283.0
       # renovate: datasource=docker depName=hashicorp/nomad
       NOMAD_VERSION: 2.1.1
       # renovate: datasource=docker depName=hashicorp/packer
@@ -209,7 +209,7 @@ jobs:
       # renovate: datasource=github-releases depName=kubernetes-sigs/kind
       KIND_VERSION: v0.33.0
       # renovate: datasource=github-releases depName=kubernetes/kubernetes
-      KUBECTL_VERSION: v1.37.4
+      KUBECTL_VERSION: v1.38.0
       # kind names the context kind-<cluster>.
       CONTRACTS_KUBE_CONTEXT: kind-contracts
     steps:
