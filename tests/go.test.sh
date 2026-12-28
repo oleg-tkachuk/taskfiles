@@ -365,11 +365,13 @@ pin_tools
 # indirect, newer version if any — and TOOLS what `go list … tool` does, a
 # package and its module per line. Both only with -mod=mod: read-only, go
 # list refuses a module whose replaced sibling an earlier module in the same
-# run has just raised.
+# run has just raised. `go mod edit -json` says whether there is a tool to ask
+# about.
 export LISTED="$WORK/listed" TOOLS="$WORK/tools"
 # shellcheck disable=SC2016 # the shim's own $1 to $4, written literally
 shim_go 'if [ "${1-} ${2-} ${3-} ${4-}" = "list -mod=mod -m -u" ]; then cat "$LISTED"; exit 0; fi
-if [ "${1-} ${2-} ${3-}" = "list -mod=mod -f" ]; then cat "$TOOLS"; exit 0; fi'
+if [ "${1-} ${2-} ${3-}" = "list -mod=mod -f" ]; then cat "$TOOLS"; exit 0; fi
+if [ "$*" = "mod edit -json" ] && [ -s "$TOOLS" ]; then printf "%s\n" "{" "	\"Tool\": [" "	]" "}"; exit 0; fi'
 printf '%s\n' 'example.com/a false v1.1.0' 'example.com/b false' 'example.com/t true v2.1.0' 'example.com/c true' 'example.com/i true v9.0.0' > "$LISTED"
 printf '%s\n' 'example.com/t/cmd/t example.com/t' 'example.com/c/cmd/c example.com/c' > "$TOOLS"
 reset_calls
@@ -524,6 +526,12 @@ GO
   expect_status ok "deps:update fixture: a second run with everything current passes"
   expect_output "every direct requirement and tool is current" "deps:update fixture: says everything is current"
   if cmp -s "$FIXTURE/go.mod" "$WORK/go.mod.bumped"; then pass "deps:update fixture: a current tree is left as it is"; else fail "deps:update fixture: go.mod changed on a current tree"; fi
+
+  # go list warns on "tool" in a module that has none.
+  (cd "$FIXTURE" && go mod edit -droptool example.com/cur/cmd/c -droptool example.com/tool/cmd/t && go mod tidy) > "$OUT" 2>&1
+  run_task go:deps:update
+  expect_status ok "deps:update fixture: a module without tools passes"
+  refute_output "matched no packages" "deps:update fixture: a module without tools draws no go warning"
 fi
 
 finish
