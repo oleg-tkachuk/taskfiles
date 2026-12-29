@@ -60,7 +60,7 @@ version: "3"
 silent: true
 
 vars:
-  TASKLIB: 'https://github.com/oleg-tkachuk/taskfiles.git//%s?ref=v16.0.0'
+  TASKLIB: 'https://github.com/oleg-tkachuk/taskfiles.git//%s?ref=v16.0.1'
   PROJECT_NAME: '{{.PROJECT_NAME | default "orders-api"}}'
   IMAGE_NAMESPACE: '{{.IMAGE_NAMESPACE | default "acme"}}'
   K8S_NAMESPACE: '{{.K8S_NAMESPACE | default "acme"}}'
