@@ -15,8 +15,9 @@ names, and two modules can never mean different things by the same one.
 
 A few derived values cross a module boundary on purpose: `runtime/*` and
 `cosign` read `_REL_VERSION` and `_REL_IMAGE` from `release`, and `cosign` reads
-`_REL_DIGEST_FILE` — where `image:push` records the digest it pushed — because
-they act on what a release published. They read them — they must never declare
+`_REL_DIGEST_FILE` and `_REL_CHART_DIGEST_FILE` — where `image:push` and
+`chart:push` record the digest they pushed — because they act on what a release
+published. They read them — they must never declare
 them, or they would shadow the very values they are supposed to act on.
 
 That is a contract between modules, so it is written down: `release` names the

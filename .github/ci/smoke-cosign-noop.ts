@@ -9,7 +9,7 @@ import { runMain } from "./lib/main.ts";
 import { passed, taskOk } from "./lib/smoke.ts";
 
 async function main(): Promise<void> {
-  await taskOk(["cosign:sign", "cosign:verify"], { cwd: process.cwd(), env: { COSIGN_SIGN: "0" } });
+  await taskOk(["cosign:check", "cosign:sign", "cosign:verify"], { cwd: process.cwd(), env: { COSIGN_SIGN: "0" } });
   passed("cosign no-ops without a key, syft or the cosign binary");
 }
 

@@ -31,7 +31,9 @@ version: "3"
 #   CHART_NAME         when the chart is not named after PROJECT_NAME
 #   IMAGE_NAME         when the image is not named after PROJECT_NAME
 #   COSIGN_DIR         where the key pair lives        (default deploy/sigstore)
-#   COSIGN_KEY         private key       (default <COSIGN_DIR>/cosign.key)
+#   COSIGN_KEY         private key: a file, or a KMS address such as
+#                      awskms://… or hashivault://…
+#                                        (default <COSIGN_DIR>/cosign.key)
 #   COSIGN_PUB         public key        (default <COSIGN_DIR>/cosign.pub)
 #   COSIGN_SIGNING_CONFIG  signing config (default <COSIGN_DIR>/signing-config.json)
 #   COSIGN_SIGN        set to "0" to make every task here a no-op
@@ -56,7 +58,7 @@ version: "3"
 # quietly unsigned is the whole failure mode this module exists to prevent; if
 # you want it off for a run, say so with COSIGN_SIGN=0.
 # ─────────────────────────────────────────────────────────────────────────────
-# shell-verbatim: _CS_SIGN_FLAGS COSIGN_SIGN_FLAGS _CS_VERIFY_FLAGS COSIGN_VERIFY_FLAGS _CS_SYFT_FLAGS SYFT_FLAGS
+# shell-verbatim: _CS_KEY_READY _CS_SIGN_FLAGS COSIGN_SIGN_FLAGS _CS_VERIFY_FLAGS COSIGN_VERIFY_FLAGS _CS_SYFT_FLAGS SYFT_FLAGS
 
 silent: true
 
@@ -94,10 +96,14 @@ vars:
   # signature, and the signature then vouches for whatever it points at. The
   # file is read when the task runs — a var is fixed when the include loads,
   # which in a deploy chain is before the push. No file is refused rather than
-  # signed by tag: that is the gap this closes. The chart is still signed by
-  # tag — `helm push` reports its digest only as prose.
+  # signed by tag: that is the gap this closes. The chart goes by the digest
+  # release:chart:push recorded, in the same way.
   _CS_DIGEST_FILE: '{{._REL_DIGEST_FILE}}'
+  _CS_CHART_DIGEST_FILE: '{{._REL_CHART_DIGEST_FILE}}'
   _CS_NO_DIGEST: '{{._REL_DIGEST_FILE}} not found — no digest was recorded for {{._REL_VERSION}}. release:image:push writes it, so sign in the tree that pushed (or set COSIGN_SIGN=0)'
+  # A key in a KMS is an address, not a file, so there is none to look for:
+  # cosign itself says when it cannot reach it.
+  _CS_KEY_READY: 'case {{._CS_KEY | q}} in *://*|pkcs11:*) true ;; *) test -f {{._CS_KEY | q}} ;; esac'
   # Status markers. The shape carries the meaning, so a line still reads in
   # a monochrome log; the colour sits on top and drops out under NO_COLOR.
   _CS_OK: '{{if .NO_COLOR}}✔ ok    ·{{else}}{{"\x1b[32m✔ ok\x1b[0m    ·"}}{{end}}'
@@ -123,6 +129,8 @@ tasks:
   _keygen:
     internal: true
     preconditions:
+      - sh: 'case {{._CS_KEY | q}} in *://*|pkcs11:*) false ;; esac'
+        msg: "{{._CS_KEY}} is an address, not a file — create the key there, then `cosign public-key --key <address>` prints the half to commit as {{._CS_PUB}}"
       - sh: command -v cosign >/dev/null
         msg: "cosign is not installed — https://docs.sigstore.dev/cosign/system_config/installation/"
       # A public key with no private key beside it is an identity already
@@ -153,6 +161,36 @@ tasks:
         --no-default-tsa --no-default-oidc --out {{._CS_CONFIG | q}}
       - printf '%s %s · cosign · wrote %s, %s and %s\n' "{{._CS_OK}}" {{._CS_NAME | q}} {{._CS_KEY | q}} {{._CS_PUB | q}} {{._CS_CONFIG | q}}
       - printf '%s %s · cosign · commit cosign.pub, keep cosign.key out of the repo\n' "{{._CS_WARN}}" {{._CS_NAME | q}}
+
+  check:
+    desc: "Fail unless COSIGN_KEY is the private half of COSIGN_PUB"
+    # For before a build, not after it: a machine with another key signs
+    # without a word, and whoever verifies with COSIGN_PUB refuses the result.
+    status:
+      - test {{._CS_ON | q}} = 0
+    cmds:
+      - task: _check
+
+  _check:
+    internal: true
+    preconditions:
+      - sh: command -v cosign >/dev/null
+        msg: "cosign is not installed — https://docs.sigstore.dev/cosign/system_config/installation/ (or set COSIGN_SIGN=0)"
+      - sh: '{{._CS_KEY_READY}}'
+        msg: "{{._CS_KEY}} not found — run `task cosign:keygen`, or set COSIGN_KEY"
+      - sh: test -f {{._CS_PUB | q}}
+        msg: "{{._CS_PUB}} not found — nothing to compare {{._CS_KEY}} with"
+    cmds:
+      - cmd: |-
+          set -eu
+          key={{._CS_KEY | q}}
+          pub={{._CS_PUB | q}}
+          mine=$(COSIGN_PASSWORD="${COSIGN_PASSWORD-}" cosign public-key --key "$key")
+          if [ "$mine" != "$(cat "$pub")" ]; then
+            printf '%s %s · cosign · %s is not the private half of %s\n' "{{._CS_ERR}}" {{._CS_NAME | q}} "$key" "$pub" >&2
+            exit 1
+          fi
+          printf '%s %s · cosign · %s signs for %s\n' "{{._CS_OK}}" {{._CS_NAME | q}} "$key" "$pub"
 
   # A COMPOSITE, named for the work: a fixed, ordered pipeline over sibling
   # tasks that each exist and each run on their own.
@@ -190,15 +228,47 @@ tasks:
         vars: { REF: "{{._REL_IMAGE}}:{{._CS_VERSION}}", REF_FILE: "{{._CS_DIGEST_FILE}}" }
 
   chart:
-    desc: "Sign the published chart at the release version"
+    desc: "Sign the published chart, by the digest chart:push recorded"
     # COSIGN_SIGN=0 turns this off. The guard sits here rather than on the
     # internal task because Task evaluates preconditions BEFORE status, so a
     # status guard cannot skip past the internal task's own preconditions.
     status:
       - test {{._CS_ON | q}} = 0
     cmds:
+      - task: _chart_published
+      - task: _chart_sign
+
+  _chart_sign:
+    internal: true
+    status:
+      - '! test -s {{._CS_CHART_DIGEST_FILE | q}}'
+    cmds:
       - task: _sign
-        vars: { REF: "{{._CS_CHART_REF}}:{{._CS_VERSION}}" }
+        vars: { REF: "{{._CS_CHART_REF}}:{{._CS_VERSION}}", REF_FILE: "{{._CS_CHART_DIGEST_FILE}}" }
+
+  # release:chart:push skips a version that is already published, so a deploy
+  # repeated from another tree has no digest here. A chart signed when it was
+  # published is the end state. One without a signature is refused: this tree
+  # did not push it and cannot vouch for it.
+  _chart_published:
+    internal: true
+    status:
+      - test -s {{._CS_CHART_DIGEST_FILE | q}}
+    preconditions:
+      - sh: test -n {{._CS_VERSION | q}}
+        msg: "no version resolved — include the shared `release` module beside this one"
+      - sh: command -v cosign >/dev/null
+        msg: "cosign is not installed — https://docs.sigstore.dev/cosign/system_config/installation/ (or set COSIGN_SIGN=0)"
+    cmds:
+      - cmd: |-
+          set -eu
+          ref={{._CS_CHART_REF | q}}:{{._CS_VERSION | q}}
+          if ! cosign verify {{._CS_VERIFY_FLAGS}} --key {{._CS_PUB | q}} "$ref" >/dev/null 2>&1; then
+            printf '%s %s · cosign · %s not found, and %s has no signature — release:chart:push writes the file, so sign in the tree that pushed\n' \
+              "{{._CS_ERR}}" {{._CS_NAME | q}} {{._CS_CHART_DIGEST_FILE | q}} "$ref" >&2
+            exit 1
+          fi
+          printf '%s %s · cosign · %s was signed when it was published\n' "{{._CS_OK}}" {{._CS_NAME | q}} "$ref"
 
   sbom:
     desc: "Generate an SBOM for the published image and attest it with cosign"
@@ -223,7 +293,40 @@ tasks:
     cmds:
       - task: _verify
 
+  "verify:ref":
+    desc: "Verify the signature on any artifact by its digest: REF=<repository>@sha256:…"
+    # What a rollback asks before it goes back to a version. By digest alone: a
+    # tag can be moved between the check and the use.
+    requires:
+      vars: [REF]
+    status:
+      - test {{._CS_ON | q}} = 0
+    cmds:
+      - task: _verify_ref
+        vars: { REF: "{{.REF}}" }
+
   # ─── internals ──────────────────────────────────────────────────────────────
+
+  _verify_ref:
+    internal: true
+    requires:
+      vars: [REF]
+    preconditions:
+      - sh: printf '%s\n' {{.REF | q}} | awk '!/^[^@[:space:]]+@sha256:[0-9a-f]+$/ || length($0) - index($0, "@sha256:") != 71 { bad = 1 } END { exit bad || NR != 1 }'
+        msg: "REF is {{.REF}} — name the artifact by its digest, <repository>@sha256:…"
+      - sh: command -v cosign >/dev/null
+        msg: "cosign is not installed — https://docs.sigstore.dev/cosign/system_config/installation/"
+      - sh: test -f {{._CS_PUB | q}}
+        msg: "{{._CS_PUB}} not found — nothing to verify against (run `task cosign:keygen`)"
+    cmds:
+      - cmd: |-
+          set -eu
+          ref={{.REF | q}}
+          if ! cosign verify {{._CS_VERIFY_FLAGS}} --key {{._CS_PUB | q}} "$ref" >/dev/null 2>&1; then
+            printf '%s %s · cosign · unsigned or bad signature: %s\n' "{{._CS_ERR}}" {{._CS_NAME | q}} "$ref" >&2
+            exit 1
+          fi
+          printf '%s %s · cosign · verified %s\n' "{{._CS_OK}}" {{._CS_NAME | q}} "$ref"
 
   _verify:
     internal: true
@@ -237,7 +340,8 @@ tasks:
       - sh: test -s {{._CS_DIGEST_FILE | q}}
         msg: "{{._CS_NO_DIGEST}}"
     cmds:
-      # The image by the digest that was pushed and signed, the chart by tag.
+      # Both by the digest that was pushed and signed. A chart an earlier tree
+      # published has none recorded here, and is verified at its version.
       - cmd: |-
           set -eu
           verify() {
@@ -249,7 +353,9 @@ tasks:
             fi
           }
           verify "$(cat {{._CS_DIGEST_FILE | q}})"
-          verify {{._CS_CHART_REF | q}}:{{._CS_VERSION | q}}
+          chart={{._CS_CHART_REF | q}}:{{._CS_VERSION | q}}
+          if [ -s {{._CS_CHART_DIGEST_FILE | q}} ]; then chart=$(cat {{._CS_CHART_DIGEST_FILE | q}}); fi
+          verify "$chart"
 
   # REF names what is signed; REF_FILE, when given, holds the digest ref to
   # sign instead — read when the task runs, see _CS_DIGEST_FILE.
@@ -264,7 +370,7 @@ tasks:
         msg: "{{._CS_NO_DIGEST}}"
       - sh: command -v cosign >/dev/null
         msg: "cosign is not installed — https://docs.sigstore.dev/cosign/system_config/installation/ (or set COSIGN_SIGN=0)"
-      - sh: test -f {{._CS_KEY | q}}
+      - sh: '{{._CS_KEY_READY}}'
         msg: "{{._CS_KEY}} not found — run `task cosign:keygen`, or set COSIGN_SIGN=0 to publish unsigned"
       # Always passed, so always required: it is what keeps signing off the
       # public transparency log. Missing, cosign failed on its own message.
@@ -292,7 +398,7 @@ tasks:
         msg: "syft is not installed — https://github.com/anchore/syft#installation (or set COSIGN_SIGN=0)"
       - sh: command -v cosign >/dev/null
         msg: "cosign is not installed — https://docs.sigstore.dev/cosign/system_config/installation/ (or set COSIGN_SIGN=0)"
-      - sh: test -f {{._CS_KEY | q}}
+      - sh: '{{._CS_KEY_READY}}'
         msg: "{{._CS_KEY}} not found — run `task cosign:keygen`, or set COSIGN_SIGN=0"
       - sh: test -f {{._CS_CONFIG | q}}
         msg: "{{._CS_CONFIG}} not found — run `task cosign:keygen`, or set COSIGN_SIGNING_CONFIG"
