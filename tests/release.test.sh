@@ -165,12 +165,45 @@ if [ -e "$digest_file" ]; then fail "image:push: a digest file was written anywa
 shim docker "$ARGV"'
 case "$1 $2" in "image inspect") exit 1 ;; esac'
 
+# ─── chart:push: the digest it pushed ─────────────────────────────────────────
+# helm reports it as prose, on stdout or on stderr by version.
+chart_digest_file="$CONSUMER/.task/release/$VERSION.chart.digest"
+# chart_push <what helm push prints and does> <include vars>
+chart_push() {
+  shim helm 'case "$1" in show) exit 1 ;; push) '"$1"' ;; esac'
+  consumer release release "$2"
+  rm -f "$chart_digest_file"
+  reset_calls
+  run_task release:chart:push
+}
+plain="{ PROJECT_NAME: app, APP_VERSION: $VERSION }"
+for stream in 1 2; do
+  chart_push "printf 'Pushed: localhost:5000/charts/app:$VERSION\nDigest: $DIGEST\n' >&$stream" "$plain"
+  expect_status ok "chart:push: records the digest helm prints on fd $stream"
+  if [ "$(cat "$chart_digest_file" 2>/dev/null)" = "localhost:5000/charts/app@$DIGEST" ]; then
+    pass "chart:push: the digest file holds the chart's digest from fd $stream"
+  else
+    fail "chart:push: the digest file holds the chart's digest from fd $stream"
+  fi
+done
+chart_push "printf 'Pushed: localhost:5000/charts/app:$VERSION\n'" "$plain"
+expect_status fail "chart:push: a push with no digest fails"
+expect_output "helm reported no digest" "chart:push: says no digest was reported"
+if [ -e "$chart_digest_file" ]; then fail "chart:push: a digest file was written anyway"; else pass "chart:push: no digest file is written"; fi
+chart_push "echo 'denied: no such luck' >&2; exit 1" "$plain"
+expect_status fail "chart:push: a refused push fails"
+expect_output "denied: no such luck" "chart:push: what helm said is shown"
+p=$(payload pwned-chart)
+chart_push "printf 'Digest: $DIGEST\n'" "{ PROJECT_NAME: app, APP_VERSION: $VERSION, CHART_NAME: '$p' }"
+expect_status ok "chart:push: CHART_NAME with a command substitution is pushed"
+expect_inert pwned-chart "chart:push: CHART_NAME is not run as shell"
+
 # ─── image:scan, and deploy's IMAGE_SCAN ──────────────────────────────────────
 # The image is in the local store again; helm renders one resource, enough for
 # chart:verify to pass on the way to the push.
 shim docker "$ARGV
 $DIGESTS"
-shim helm 'case "$1" in template) printf "kind: Deployment\n" ;; esac'
+shim helm 'case "$1" in template) printf "kind: Deployment\n" ;; push) printf "Digest: %s\n" '"$DIGEST"' ;; esac'
 shim kubeconform ':'
 shim trivy "$ARGV"
 consumer release release "{ PROJECT_NAME: app, APP_VERSION: $VERSION, TRIVY_IMAGE_FLAGS: '--severity HIGH,CRITICAL --exit-code 0' }"

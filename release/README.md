@@ -34,7 +34,7 @@ workspace — tasks then read `release:<task>`.
 | `chart:render` | Render the chart and fail on glued separators, unparseable YAML, or a resource drop |
 | `chart:validate` | Check the rendered manifests against the Kubernetes schemas (kubeconform) |
 | `chart:package` | helm package the chart at the derived version |
-| `chart:push` | Package and push the chart (skipped when that version is already published) |
+| `chart:push` | Package and push the chart, and record the digest it pushed in `.task/release/<version>.chart.digest` (skipped when that version is already published) |
 | `chart:clean` | Remove packaged chart tarballs from the component directory |
 
 ## Inputs
