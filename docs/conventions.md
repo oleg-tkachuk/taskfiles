@@ -452,7 +452,7 @@ task: Taskfile "...//go?ref=v16.0.0" not trusted by user
 ```
 
 That is the only thing standing between a moved tag and your build, so commit
-those `.checksum` files. It is also why this library asks for Task 3.54: 3.53.1
+those `.checksum` files. It is also why nothing older than Task 3.54 will do: 3.53.1
 is the first release that checks an include's pinned `checksum:` when the file
 comes from the cache, and 3.54.0 fixes poisoning of the remote git cache on a
 host several users share. Most repositories ignore `.task/`, which throws the

@@ -4,7 +4,7 @@
 
 [![release](https://img.shields.io/github/v/release/oleg-tkachuk/taskfiles?sort=semver&label=release)](https://github.com/oleg-tkachuk/taskfiles/releases/latest)
 [![ci](https://github.com/oleg-tkachuk/taskfiles/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/oleg-tkachuk/taskfiles/actions/workflows/ci.yml)
-[![Task 3.54+](https://img.shields.io/badge/Task-3.54%2B-29BEB0?logo=task&logoColor=white)](https://taskfile.dev/docs/installation)
+[![Task 3.55+](https://img.shields.io/badge/Task-3.55%2B-29BEB0?logo=task&logoColor=white)](https://taskfile.dev/docs/installation)
 [![license: MIT](https://img.shields.io/github/license/oleg-tkachuk/taskfiles?label=license)](LICENSE)
 
 Reusable [Task](https://taskfile.dev) modules that repositories include over
@@ -17,11 +17,11 @@ of per-repo Makefiles and scripts.
   parity, behaviour tests.
 - **Public API:** modules released automatically under strict SemVer.
 
-Requires [Task](https://taskfile.dev/docs/installation) **3.54+**. Remote
-Taskfiles are stable from 3.53, with no experiment flag to set; 3.54 is the
-floor because earlier versions clone git includes into a shared temporary
-directory, where another local user can plant a Taskfile that runs in place of
-a module (GHSA-679p-658w-m3wr, fixed in
+Requires [Task](https://taskfile.dev/docs/installation) **3.55+**, the
+version CI runs the modules on; older ones are not tested. Before 3.54 they are
+also unsafe: Task cloned git includes into a shared temporary directory, where
+another local user can plant a Taskfile that runs in place of a module
+(GHSA-679p-658w-m3wr, fixed in
 [3.54.0](https://github.com/go-task/task/releases/tag/v3.54.0)).
 
 See [demo/](demo/README.md) for a working example — one small Go service
