@@ -82,7 +82,7 @@ version: "3"
 # rename of one of these breaks those modules, so check:vars refuses a read of
 # any other.
 # ─────────────────────────────────────────────────────────────────────────────
-# exports: _REL_VERSION _REL_IMAGE _REL_DIGEST_FILE _REL_CHART_DIGEST_FILE
+# exports: _REL_VERSION _REL_IMAGE _REL_DIGEST_DIR _REL_DIGEST_FILE _REL_CHART_DIGEST_FILE
 # shell-verbatim: _REL_BUILD_FLAGS DOCKER_BUILD_FLAGS _REL_HELM_FLAGS HELM_FLAGS _REL_HELM_LINT_FLAGS HELM_LINT_FLAGS _REL_HELM_TPL_FLAGS HELM_TEMPLATE_FLAGS _REL_HELM_PKG_FLAGS HELM_PACKAGE_FLAGS _REL_KUBECONFORM_FLAGS KUBECONFORM_FLAGS _REL_TAG_MATCH
 # shell-verbatim: _REL_TRIVY_FLAGS TRIVY_IMAGE_FLAGS
 

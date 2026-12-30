@@ -13,12 +13,21 @@ inline as `{{.NAME | default ...}}`, and every derived value carries its module'
 prefix — `_REL_IMAGE`, `_GO_PKG`, `_CS_KEY`, `_RT_CTX`. Consumers own the plain
 names, and two modules can never mean different things by the same one.
 
-A few derived values cross a module boundary on purpose: `runtime/*` and
-`cosign` read `_REL_VERSION` and `_REL_IMAGE` from `release`, and `cosign` reads
-`_REL_DIGEST_FILE` and `_REL_CHART_DIGEST_FILE` — where `image:push` and
-`chart:push` record the digest they pushed — because they act on what a release
-published. They read them — they must never declare
-them, or they would shadow the very values they are supposed to act on.
+A few values cross a module boundary on purpose: `runtime/*` and `cosign` read
+`_REL_VERSION` from `release`, and `cosign` reads `_REL_DIGEST_DIR`, where
+`image:push` and `chart:push` record the digest they pushed, because they act on
+what a release published. They read them — they must never declare them, or they
+would shadow the very values they are supposed to act on.
+
+A derived value read this way is not computed the same way every time. Task
+merges the includes in an order that changes from run to run, and a module
+merged before `release` reads what `release` derived *without* that module's
+inputs. Measured on 3.55.0, `APP_VERSION` in the `vars:` of both includes was
+missed in 5 runs of 16, and on the command line in 4. So a reader takes the
+input itself first — `{{.APP_VERSION | default ._REL_VERSION}}` — and builds the
+image address from its own inputs. The inputs that only steer the derivation,
+such as `VERSION_BASE`, belong in the environment or, with one component, at the
+top level.
 
 That is a contract between modules, so it is written down: `release` names the
 values on an `# exports:` line in its header, and `task lint` refuses a read of
