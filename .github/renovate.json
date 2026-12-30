@@ -70,7 +70,7 @@
       "automerge": true
     },
     {
-      "description": "Not Task, though. Its bump touches only ci.yml, and a workflow-only diff skips Consumer smoke — so the pull request would merge having run the modules under the new Task in Lint alone, never the way a consumer includes them.",
+      "description": "Not Task, though. A minor also needs the version the documentation requires moved by hand, which `task check:readme` fails until it is. Renovate's own diff touches only ci.yml, and a workflow-only diff skips Consumer smoke — so the pull request would merge having run the modules under the new Task in Lint alone, never the way a consumer includes them.",
       "matchDepNames": ["go-task/task"],
       "automerge": false
     },
