@@ -17,18 +17,20 @@ workspace — tasks then read `cosign:<task>`.
 | Task | What it does |
 |---|---|
 | `sign` | Sign the image and the chart, then attest the image's SBOM |
-| `chart` | Sign the published chart at the release version |
+| `chart` | Sign the published chart by the digest `release:chart:push` recorded |
+| `check` | Fail unless `COSIGN_KEY` is the private half of `COSIGN_PUB` |
 | `image` | Sign the published image by the digest `release:image:push` recorded |
 | `keygen` | One-time — generate the cosign key pair and a no-transparency-log signing config |
 | `sbom` | Generate an SBOM for the published image and attest it to that digest |
-| `verify` | Verify the signatures on the published image, by digest, and chart |
+| `verify` | Verify the signatures on the published image and chart, by digest |
+| `verify:ref` | Verify the signature on any artifact by its digest: `REF=<repository>@sha256:…` |
 
 ## Inputs
 
 | Var | Default | Meaning |
 |---|---|---|
 | `COSIGN_DIR` | `deploy/sigstore` | where the key pair lives |
-| `COSIGN_KEY` | `<dir>/cosign.key` | private key; never commit it |
+| `COSIGN_KEY` | `<dir>/cosign.key` | private key: a file, never committed, or a [KMS address](#a-key-in-a-kms) |
 | `COSIGN_PUB` | `<dir>/cosign.pub` | public key; commit this one |
 | `COSIGN_SIGNING_CONFIG` | `<dir>/signing-config.json` | written by `keygen`; keeps signing off the public infrastructure. Required by `sign` and `sbom` |
 | `COSIGN_SIGN` | `1` | `0` makes every task here a no-op |
@@ -43,15 +45,44 @@ Plus `PROJECT_NAME`, `REGISTRY`, `GLOBAL_REGISTRY`, `IMAGE_NAMESPACE` and
 
 ## By digest, not by tag
 
-The image is signed, attested and verified as `<image>@sha256:…` — the digest
-`release:image:push` recorded in `.task/release/<version>.digest` — never as
-`<image>:<version>`. A tag can be moved between the push and the signature,
-and the signature then vouches for whatever it points at.
+The image is signed, attested and verified as `<image>@sha256:…`, the digest
+`release:image:push` recorded in `.task/release/<version>.digest`, and the chart
+as the digest `release:chart:push` recorded in
+`.task/release/<version>.chart.digest`. A tag can be moved between the push and
+the signature, and the signature then vouches for whatever it points at.
 
 So `image`, `sbom` and `verify` run in the tree that pushed, after the push. A
 job that signs somewhere else has no digest file and is refused, by name,
-rather than signed by tag. The chart is still signed by tag: `helm push`
-reports its digest only as prose.
+rather than signed by tag.
+
+`release:chart:push` skips a version that is already published, so a deploy
+repeated from another tree has no digest of the chart. `chart` then passes if
+that chart carries this key's signature, and is refused if it does not.
+
+`verify:ref` asks about any other artifact, such as the version a rollback goes
+back to. It takes a digest only.
+
+## Before a build
+
+`check` compares `COSIGN_KEY` with the committed `COSIGN_PUB`. A machine that
+holds another key signs without a word, and whoever verifies with `COSIGN_PUB`
+refuses the result, so ask first:
+
+```yaml
+tasks:
+  deploy:
+    cmds:
+      - task: cosign:check
+      - task: release:deploy
+      - task: cosign:sign
+```
+
+## A key in a KMS
+
+`COSIGN_KEY` may be an address cosign knows, such as `awskms://…`, `gcpkms://…`,
+`azurekms://…`, `hashivault://…`, `k8s://…` or `pkcs11:…`. There is no file to
+look for then, and `keygen` refuses it: create the key in the KMS, and commit
+what `cosign public-key --key <address>` prints as `COSIGN_PUB`.
 
 ## Examples
 
@@ -73,12 +104,13 @@ $ task cosign:keygen              # once, then commit cosign.pub only
 ▲ warn  · orders · cosign · commit cosign.pub, keep cosign.key out of the repo
 
 $ task deploy
-✔ ok    · orders · cosign · signed registry.example.com/acme/orders:1.4.0
-✔ ok    · orders · cosign · signed registry.example.com/acme/charts/orders:1.4.0
-✔ ok    · orders · cosign · SBOM attested to registry.example.com/acme/orders:1.4.0
+✔ ok    · orders · cosign · signed registry.example.com/acme/orders@sha256:…
+✔ ok    · orders · cosign · signed registry.example.com/acme/charts/orders@sha256:…
+✔ ok    · orders · cosign · SBOM attested to registry.example.com/acme/orders@sha256:…
 
 $ task cosign:verify
-✔ ok    · orders · cosign · verified registry.example.com/acme/orders:1.4.0
+✔ ok    · orders · cosign · verified registry.example.com/acme/orders@sha256:…
+✔ ok    · orders · cosign · verified registry.example.com/acme/charts/orders@sha256:…
 ```
 
 Publishing unsigned on purpose, for one run:
