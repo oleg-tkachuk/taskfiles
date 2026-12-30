@@ -9,9 +9,9 @@ version: "3"
 #       dir: .
 #
 # Include it alongside `release` and chain it after: the release publishes, this
-# signs what was published. It reads the version and image the release module
-# derived (_REL_VERSION, _REL_IMAGE — every include shares one var namespace)
-# rather than deriving a second one, so the release module must be included too.
+# signs what was published. It reads the version the release module derived
+# (_REL_VERSION — every include shares one var namespace) rather than deriving
+# a second one, so the release module must be included too.
 #
 #   tasks:
 #     deploy:
@@ -63,12 +63,17 @@ version: "3"
 silent: true
 
 vars:
-  # `_REL_IMAGE` and `_REL_VERSION` come from the release module: every included
-  # file shares one var namespace, so its derived values are readable here.
+  # `_REL_VERSION` and `_REL_DIGEST_DIR` come from the release module: every
+  # included file shares one var namespace, so its values are readable here.
   # Declaring them again would shadow the values this is supposed to sign.
+  #
+  # A value of theirs that hangs on an input is computed here from that input:
+  # Task merges the includes in no fixed order, and when this one comes first,
+  # theirs was computed without the inputs this include was given.
   _CS_NAME: '{{.PROJECT_NAME | default "service"}}'
   _CS_CHART: '{{.CHART_NAME | default .PROJECT_NAME | default "service"}}'
   _CS_REG: '{{.GLOBAL_REGISTRY | default .REGISTRY | default "localhost:5000"}}'
+  _CS_IMAGE: '{{._CS_REG}}{{if .IMAGE_NAMESPACE}}/{{.IMAGE_NAMESPACE}}{{end}}/{{.IMAGE_NAME | default .PROJECT_NAME | default "service"}}'
   _CS_CHART_REF: '{{._CS_REG}}{{if .IMAGE_NAMESPACE}}/{{.IMAGE_NAMESPACE}}{{end}}/charts/{{._CS_CHART}}'
 
   _CS_SYFT_FLAGS: '{{.SYFT_FLAGS | default ""}}'
@@ -90,7 +95,7 @@ vars:
   # derived version is readable here directly. Do NOT shell out to
   # `task release:version`: that re-loads the consumer Taskfile, which
   # re-includes this module, which evaluates this var again — an infinite fork.
-  _CS_VERSION: '{{._REL_VERSION}}'
+  _CS_VERSION: '{{.APP_VERSION | default ._REL_VERSION}}'
   # The image is signed, attested and verified by the digest release:image:push
   # recorded, never by its tag: a tag can be moved between the push and the
   # signature, and the signature then vouches for whatever it points at. The
@@ -98,9 +103,9 @@ vars:
   # which in a deploy chain is before the push. No file is refused rather than
   # signed by tag: that is the gap this closes. The chart goes by the digest
   # release:chart:push recorded, in the same way.
-  _CS_DIGEST_FILE: '{{._REL_DIGEST_FILE}}'
-  _CS_CHART_DIGEST_FILE: '{{._REL_CHART_DIGEST_FILE}}'
-  _CS_NO_DIGEST: '{{._REL_DIGEST_FILE}} not found — no digest was recorded for {{._REL_VERSION}}. release:image:push writes it, so sign in the tree that pushed (or set COSIGN_SIGN=0)'
+  _CS_DIGEST_FILE: '{{._REL_DIGEST_DIR}}/{{._CS_VERSION}}.digest'
+  _CS_CHART_DIGEST_FILE: '{{._REL_DIGEST_DIR}}/{{._CS_VERSION}}.chart.digest'
+  _CS_NO_DIGEST: '{{._CS_DIGEST_FILE}} not found — no digest was recorded for {{._CS_VERSION}}. release:image:push writes it, so sign in the tree that pushed (or set COSIGN_SIGN=0)'
   # A key in a KMS is an address, not a file, so there is none to look for:
   # cosign itself says when it cannot reach it.
   _CS_KEY_READY: 'case {{._CS_KEY | q}} in *://*|pkcs11:*) true ;; *) test -f {{._CS_KEY | q}} ;; esac'
@@ -225,7 +230,7 @@ tasks:
       - test {{._CS_ON | q}} = 0
     cmds:
       - task: _sign
-        vars: { REF: "{{._REL_IMAGE}}:{{._CS_VERSION}}", REF_FILE: "{{._CS_DIGEST_FILE}}" }
+        vars: { REF: "{{._CS_IMAGE}}:{{._CS_VERSION}}", REF_FILE: "{{._CS_DIGEST_FILE}}" }
 
   chart:
     desc: "Sign the published chart, by the digest chart:push recorded"
@@ -279,7 +284,7 @@ tasks:
       - test {{._CS_ON | q}} = 0
     cmds:
       - task: _attest
-        vars: { REF: "{{._REL_IMAGE}}:{{._CS_VERSION}}", REF_FILE: "{{._CS_DIGEST_FILE}}" }
+        vars: { REF: "{{._CS_IMAGE}}:{{._CS_VERSION}}", REF_FILE: "{{._CS_DIGEST_FILE}}" }
 
   verify:
     desc: "Verify the signatures on the published image and chart"

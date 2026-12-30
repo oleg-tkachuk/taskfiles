@@ -69,8 +69,7 @@ key="deploy/sigstore/k$evil.key"
 mkdir -p "$(dirname "$CONSUMER/$key")"
 touch "$CONSUMER/$key"
 
-# Set in the consumer's own vars: a CLI var does not reach the release
-# module's derived refs.
+# Set in the consumer's own vars, which reach every module.
 cp "$CONSUMER/Taskfile.yaml" "$WORK/Taskfile.plain"
 # name_line <awk program> — the consumer's Taskfile, rewritten around the line
 # that names the project. NEW is what the program prints there.
@@ -234,4 +233,34 @@ run_task cosign:keygen COSIGN_DIR=kd COSIGN_KEY=secret/release.key COSIGN_PUB=pu
 expect_status fail "keygen: a public key with no private key is refused"
 refute_call "generate-key-pair" "keygen: the existing public key is not overwritten"
 
+
+# Task merges the includes in an order that changes from run to run, so a value
+# read from release is computed with cosign's inputs in some runs and without
+# them in others. Each way of naming the version is run often enough to see both.
+readonly RUNS=12
+both_includes() {
+  cat > "$CONSUMER/Taskfile.yaml" <<YAML
+version: "3"
+silent: true
+includes:
+  release: { taskfile: '$LIB_ROOT/release', dir: ., vars: $1 }
+  cosign: { taskfile: '$LIB_ROOT/cosign', dir: ., vars: $1 }
+YAML
+}
+# signs_every_run <what it shows> <ref signed> <task args...>
+signs_every_run() {
+  what=$1 ref=$2 missed=0
+  shift 2
+  for _ in $(seq "$RUNS"); do
+    reset_calls
+    run_task cosign:image "$@"
+    grep -qF -- "$ref" "$CALLS" || missed=$((missed + 1))
+  done
+  if [ "$missed" = 0 ]; then pass "$what"; else fail "$what ($missed of $RUNS runs did not)"; fi
+}
+printf '%s\n' "localhost:5000/app@$DIGEST" > "$CONSUMER/.task/release/7.8.9.digest"
+both_includes '{ PROJECT_NAME: app }'
+signs_every_run "version: APP_VERSION on the command line names what is signed" "localhost:5000/app@$DIGEST" APP_VERSION=7.8.9
+both_includes '{ PROJECT_NAME: app, APP_VERSION: 7.8.9 }'
+signs_every_run "version: APP_VERSION in both includes names what is signed" "localhost:5000/app@$DIGEST"
 finish

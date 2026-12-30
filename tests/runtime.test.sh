@@ -137,4 +137,37 @@ for variant in docker orbstack; do
   expect_status fail "$variant: a context is matched by its exact name"
 done
 
+
+# Task merges the includes in an order that changes from run to run, so a value
+# read from release is computed with the runtime's inputs in some runs and
+# without them in others. Run often enough to see both.
+readonly RUNS=12
+# installs_every_run <variant> <args the calls must hold...>
+installs_every_run() {
+  variant=$1 missed=0
+  shift
+  inputs='{ PROJECT_NAME: app, REGISTRY: registry.example.com, IMAGE_NAMESPACE: acme, APP_VERSION: 7.8.9 }'
+  cat > "$CONSUMER/Taskfile.yaml" <<YAML
+version: "3"
+silent: true
+includes:
+  release: { taskfile: '$LIB_ROOT/release', dir: ., vars: $inputs }
+  local: { taskfile: '$LIB_ROOT/runtime/$variant', dir: ., vars: $inputs }
+YAML
+  for _ in $(seq "$RUNS"); do
+    reset_calls
+    run_task local:install
+    for want in "$@"; do
+      grep -qF -- "$want" "$CALLS" || { missed=$((missed + 1)); break; }
+    done
+  done
+  what="$variant: the version and the image in both includes are what is installed"
+  if [ "$missed" = 0 ]; then pass "$what"; else fail "$what ($missed of $RUNS runs did not)"; fi
+}
+readonly IMAGE=registry.example.com/acme/app:7.8.9
+installs_every_run kind "$IMAGE" "image.tag=7.8.9"
+installs_every_run k3d "$IMAGE" "image.tag=7.8.9"
+installs_every_run minikube "$IMAGE" "image.tag=7.8.9"
+installs_every_run docker "image.tag=7.8.9"
+installs_every_run orbstack "image.tag=7.8.9"
 finish
